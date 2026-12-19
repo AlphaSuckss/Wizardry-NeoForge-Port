@@ -1,38 +1,20 @@
 package com.teamwizardry.wizardry.api.capability.item;
 
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.util.EnumFacing;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ICapabilityProvider;
-import net.minecraftforge.common.util.Constants;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.IItemHandlerModifiable;
-import net.minecraftforge.items.ItemHandlerHelper;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.core.component.DataComponents;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import com.teamwizardry.wizardry.lib.features.helpers.RegistryHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-
-/**
- * @author WireSegal
- * Created at 4:27 PM on 12/15/18.
- * Taken from: https://github.com/Kamefrede/rpsideas/blob/master/src/main/java/com/kamefrede/rpsideas/items/base/ProxiedItemStackHandler.java
- */
-public class ProxiedItemStackHandler implements IItemHandler, IItemHandlerModifiable, ICapabilityProvider {
+/** An inventory kept in the custom data of an item stack. */
+public class ProxiedItemStackHandler implements IItemHandlerModifiable {
 	protected final ItemStack stack;
 	protected final String key;
 	protected final int size;
-
-	public ProxiedItemStackHandler(ItemStack stack) {
-		this(stack, "Inventory", 1);
-	}
-
-	public ProxiedItemStackHandler(ItemStack stack, String key) {
-		this(stack, key, 1);
-	}
 
 	public ProxiedItemStackHandler(ItemStack stack, int size) {
 		this(stack, "Inventory", size);
@@ -44,31 +26,24 @@ public class ProxiedItemStackHandler implements IItemHandler, IItemHandlerModifi
 		this.size = size;
 	}
 
-	private NBTTagList getStackList() {
-		NBTTagList list = NBTHelper.getList(stack, key, Constants.NBT.TAG_COMPOUND);
-		if (list == null)
-			NBTHelper.setList(stack, key, list = new NBTTagList());
-
-		while (list.tagCount() < size)
-			list.appendTag(new NBTTagCompound());
-
+	private ListTag list() {
+		ListTag list = NBTHelper.getList(stack, key, Tag.TAG_COMPOUND);
+		if (list == null) list = new ListTag();
+		while (list.size() < size) list.add(new CompoundTag());
 		return list;
 	}
 
-	private void writeStack(int index, @Nonnull ItemStack stack) {
-		stack.writeToNBT(getStackList().getCompoundTagAt(index));
+	private void writeStack(int index, ItemStack content) {
+		ListTag list = list();
+		list.set(index, RegistryHelper.writeStack(content));
+		NBTHelper.setList(stack, key, list);
 		onContentsChanged(index);
 	}
 
-	private ItemStack readStack(int index) {
-		return new ItemStack(getStackList().getCompoundTagAt(index));
-	}
-
 	@Override
-	public void setStackInSlot(int slot, @Nonnull ItemStack stack) {
+	public void setStackInSlot(int slot, ItemStack content) {
 		validateSlotIndex(slot);
-		writeStack(slot, stack);
-		onContentsChanged(slot);
+		writeStack(slot, content);
 	}
 
 	@Override
@@ -77,68 +52,33 @@ public class ProxiedItemStackHandler implements IItemHandler, IItemHandlerModifi
 	}
 
 	@Override
-	@Nonnull
 	public ItemStack getStackInSlot(int slot) {
 		validateSlotIndex(slot);
-		return readStack(slot);
+		// This only looks, so it does not need a copy of everything.
+		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+		return data == null ? ItemStack.EMPTY : RegistryHelper.readStack(data.getUnsafe().getList(key, Tag.TAG_COMPOUND).getCompound(slot));
 	}
 
 	@Override
-	@Nonnull
-	public ItemStack insertItem(int slot, @Nonnull ItemStack stack, boolean simulate) {
-		if (stack.isEmpty())
-			return ItemStack.EMPTY;
-
-		validateSlotIndex(slot);
-
-		ItemStack existing = readStack(slot);
-
-		int limit = getStackLimit(slot, stack);
-
-		if (!existing.isEmpty()) {
-			if (!ItemHandlerHelper.canItemStacksStack(stack, existing))
-				return stack;
-
-			limit -= existing.getCount();
-		}
-
-		if (limit <= 0)
-			return stack;
-
-		boolean reachedLimit = stack.getCount() > limit;
-
-		if (!simulate)
-			writeStack(slot, reachedLimit ? ItemHandlerHelper.copyStackWithSize(stack, limit) : stack);
-
-		return reachedLimit ? ItemHandlerHelper.copyStackWithSize(stack, stack.getCount() - limit) : ItemStack.EMPTY;
+	public ItemStack insertItem(int slot, ItemStack content, boolean simulate) {
+		if (content.isEmpty()) return ItemStack.EMPTY;
+		ItemStack existing = getStackInSlot(slot);
+		if (!existing.isEmpty() && !ItemStack.isSameItemSameComponents(content, existing)) return content;
+		int limit = Math.min(getSlotLimit(slot), content.getMaxStackSize()) - existing.getCount();
+		if (limit <= 0) return content;
+		int moved = Math.min(limit, content.getCount());
+		if (!simulate) writeStack(slot, content.copyWithCount(existing.getCount() + moved));
+		return content.copyWithCount(content.getCount() - moved);
 	}
 
 	@Override
-	@Nonnull
 	public ItemStack extractItem(int slot, int amount, boolean simulate) {
-		if (amount == 0)
-			return ItemStack.EMPTY;
-
-		validateSlotIndex(slot);
-
-		ItemStack existing = readStack(slot);
-
-		if (existing.isEmpty())
-			return ItemStack.EMPTY;
-
-		int toExtract = Math.min(amount, existing.getMaxStackSize());
-
-		if (existing.getCount() <= toExtract) {
-			if (!simulate)
-				writeStack(slot, ItemStack.EMPTY);
-
-			return existing;
-		} else {
-			if (!simulate)
-				writeStack(slot, ItemHandlerHelper.copyStackWithSize(existing, existing.getCount() - toExtract));
-
-			return ItemHandlerHelper.copyStackWithSize(existing, toExtract);
-		}
+		if (amount == 0) return ItemStack.EMPTY;
+		ItemStack existing = getStackInSlot(slot);
+		if (existing.isEmpty()) return ItemStack.EMPTY;
+		ItemStack taken = existing.split(Math.min(amount, existing.getMaxStackSize()));
+		if (!simulate) writeStack(slot, existing);
+		return taken;
 	}
 
 	@Override
@@ -146,34 +86,15 @@ public class ProxiedItemStackHandler implements IItemHandler, IItemHandlerModifi
 		return 64;
 	}
 
-	protected int getStackLimit(int slot, @Nonnull ItemStack stack) {
-		return Math.min(getSlotLimit(slot), stack.getMaxStackSize());
-	}
-
 	@Override
-	public boolean isItemValid(int slot, @Nonnull ItemStack stack) {
+	public boolean isItemValid(int slot, ItemStack content) {
 		return true;
 	}
 
 	protected void validateSlotIndex(int slot) {
-		if (slot < 0 || slot >= size)
-			throw new RuntimeException("Slot " + slot + " not in valid range - [0," + size + ")");
+		if (slot < 0 || slot >= size) throw new IndexOutOfBoundsException("Slot " + slot + " not in valid range - [0," + size + ")");
 	}
 
-	@SuppressWarnings("unused")
 	protected void onContentsChanged(int slot) {
-		// NO-OP
-	}
-
-	@Override
-	public boolean hasCapability(@Nonnull Capability<?> capability, @Nullable EnumFacing facing) {
-		return capability == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY;
-	}
-
-	@Nullable
-	@Override
-	public <T> T getCapability(@Nonnull Capability<T> capability, @Nullable EnumFacing facing) {
-		return capability == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY ?
-				CapabilityItemHandler.ITEM_HANDLER_CAPABILITY.cast(this) : null;
 	}
 }

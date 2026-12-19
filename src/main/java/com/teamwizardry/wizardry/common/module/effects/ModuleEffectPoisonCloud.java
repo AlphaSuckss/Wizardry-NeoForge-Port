@@ -1,9 +1,7 @@
 package com.teamwizardry.wizardry.common.module.effects;
 
-import com.teamwizardry.librarianlib.features.math.interpolate.StaticInterp;
-import com.teamwizardry.librarianlib.features.math.interpolate.numeric.InterpFloatInOut;
-import com.teamwizardry.librarianlib.features.particle.ParticleBuilder;
-import com.teamwizardry.librarianlib.features.particle.ParticleSpawner;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.core.Holder;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.NBTConstants;
 import com.teamwizardry.wizardry.api.spell.ILingeringModule;
@@ -15,23 +13,23 @@ import com.teamwizardry.wizardry.api.spell.module.IModuleEffect;
 import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceEffect;
 import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.init.MobEffects;
-import net.minecraft.potion.PotionEffect;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
-
-import javax.annotation.Nonnull;
-
+import com.teamwizardry.wizardry.lib.features.math.interpolate.StaticInterp;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.numeric.InterpFloatInOut;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleBuilder;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleSpawner;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
 @RegisterModule(ID = "effect_poison_cloud")
 public class ModuleEffectPoisonCloud implements IModuleEffect, ILingeringModule {
@@ -41,14 +39,19 @@ public class ModuleEffectPoisonCloud implements IModuleEffect, ILingeringModule 
 		return new String[]{"modifier_increase_aoe", "modifier_increase_potency", "modifier_extend_time"};
 	}
 
+	private static boolean endsSoon(LivingEntity entity, Holder<MobEffect> type, int ticks) {
+		MobEffectInstance effect = entity.getEffect(type);
+		return effect == null || effect.endsWithin(ticks);
+	}
+
 	@Override
-	public boolean runOnStart(@Nonnull World world, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	public boolean runOnStart(Level world, SpellData spell, SpellRing spellRing) {
 		return spellRing.taxCaster(world, spell, true);
 	}
 
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Vec3d position = spell.getTarget(world);
+	public boolean run(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
+		Vec3 position = spell.getTarget(world);
 		BlockPos pos = spell.getTargetPos();
 
 		if (position == null || pos == null) return true;
@@ -57,15 +60,16 @@ public class ModuleEffectPoisonCloud implements IModuleEffect, ILingeringModule 
 
 		double area = spellRing.getAttributeValue(world, AttributeRegistry.AREA, spell);
 
-		if (world.getTotalWorldTime() % 2 == 0)
-			world.playSound(null, pos, ModSounds.FIZZING_LOOP, CommonProxy.SoundCategory_WizardryGeneral, RandUtil.nextFloat(0.6f, 1f), RandUtil.nextFloat(0.1f, 4f));
-		for (Entity entity : world.getEntitiesWithinAABBExcludingEntity(null, new AxisAlignedBB(new BlockPos(position)).grow(area, area, area))) {
-			if (entity instanceof EntityLivingBase) {
-				EntityLivingBase living = (EntityLivingBase) entity;
-				if (potency >= 3) {
-					living.addPotionEffect(new PotionEffect(MobEffects.NAUSEA, 100));
+		if (world.getGameTime() % 10 == 0)
+			world.playSound(null, pos, ModSounds.FIZZING_LOOP, SoundSource.NEUTRAL, RandUtil.nextFloat(0.6f, 1f), RandUtil.nextFloat(0.1f, 4f));
+		for (Entity entity : world.getEntities(null, new AABB(BlockPos.containing(position)).inflate(area, area, area))) {
+			if (entity instanceof LivingEntity) {
+				LivingEntity living = (LivingEntity) entity;
+				// Poison only hurts as it runs down, so it must not start over on every tick.
+				if (potency >= 3 && endsSoon(living, MobEffects.CONFUSION, 60)) {
+					living.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 100));
 				}
-				living.addPotionEffect(new PotionEffect(MobEffects.POISON, 60, (int) (potency / 3)));
+				if (endsSoon(living, MobEffects.POISON, 10)) living.addEffect(new MobEffectInstance(MobEffects.POISON, 60, (int) (potency / 3)));
 			}
 		}
 
@@ -73,9 +77,9 @@ public class ModuleEffectPoisonCloud implements IModuleEffect, ILingeringModule 
 	}
 
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Vec3d position = spell.getTarget(world);
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
+		Vec3 position = spell.getTarget(world);
 
 		if (position == null) return;
 
@@ -83,7 +87,7 @@ public class ModuleEffectPoisonCloud implements IModuleEffect, ILingeringModule 
 		if (RandUtil.nextInt(5) != 0)
 			glitter.setColor(instance.getPrimaryColor());
 		else glitter.setColor(instance.getSecondaryColor());
-		glitter.setRender(new ResourceLocation(Wizardry.MODID, NBTConstants.MISC.SMOKE));
+		glitter.setRender(Wizardry.location(NBTConstants.MISC.SMOKE));
 
 		ParticleSpawner.spawn(glitter, world, new StaticInterp<>(position), 20, 0, (aFloat, particleBuilder) -> {
 			particleBuilder.setLifetime(RandUtil.nextInt(10, 40));
@@ -93,16 +97,16 @@ public class ModuleEffectPoisonCloud implements IModuleEffect, ILingeringModule 
 			double area = spellRing.getAttributeValue(world, AttributeRegistry.AREA, spell);
 			double theta = 2.0f * (float) Math.PI * RandUtil.nextFloat();
 			double r = area * RandUtil.nextFloat();
-			double x = r * MathHelper.cos((float) theta);
-			double z = r * MathHelper.sin((float) theta);
-			particleBuilder.setPositionOffset(new Vec3d(x, RandUtil.nextDouble(-r, r), z));
-			particleBuilder.setMotion(new Vec3d(RandUtil.nextDouble(-0.01, 0.01), RandUtil.nextDouble(-0.01, 0.01), RandUtil.nextDouble(-0.01, 0.01)));
-			//	particleBuilder.setAcceleration(new Vec3d(0, -0.015, 0));
+			double x = r * Mth.cos((float) theta);
+			double z = r * Mth.sin((float) theta);
+			particleBuilder.setPositionOffset(new Vec3(x, RandUtil.nextDouble(-r, r), z));
+			particleBuilder.setMotion(new Vec3(RandUtil.nextDouble(-0.01, 0.01), RandUtil.nextDouble(-0.01, 0.01), RandUtil.nextDouble(-0.01, 0.01)));
+			//	particleBuilder.setAcceleration(new Vec3(0, -0.015, 0));
 		});
 	}
 
 	@Override
-	public int getLingeringTime(World world, SpellData spell, SpellRing spellRing) {
+	public int getLingeringTime(Level world, SpellData spell, SpellRing spellRing) {
 		return (int) (spellRing.getAttributeValue(world, AttributeRegistry.DURATION, spell) * 10);
 	}
 }

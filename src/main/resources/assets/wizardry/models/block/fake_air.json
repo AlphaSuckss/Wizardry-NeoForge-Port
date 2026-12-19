@@ -1,6 +1,5 @@
 {
-  "parent": "block/cube_all",
-  "textures": {
-    "all": "wizardry:empty"
-  }
+	"textures": {
+		"particle": "wizardry:empty"
+	}
 }

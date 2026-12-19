@@ -1,5 +1,7 @@
 package com.teamwizardry.wizardry.common.module.effects;
 
+import com.teamwizardry.wizardry.api.util.BlockUtils;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import com.teamwizardry.wizardry.api.item.BaublesSupport;
 import com.teamwizardry.wizardry.api.spell.SpellData;
 import com.teamwizardry.wizardry.api.spell.SpellRing;
@@ -10,25 +12,21 @@ import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceEffect;
 import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.client.fx.LibParticles;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.ILockableContainer;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
-import org.jetbrains.annotations.NotNull;
-
-import javax.annotation.Nonnull;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.neoforge.items.IItemHandler;
 
 /**
  * Created by Demoniaque.
@@ -41,20 +39,20 @@ public class ModuleEffectExtract implements IModuleEffect {
 		return new String[]{"modifier_increase_potency", "modifier_extend_time"};
 	}
 
-	private static boolean shouldContinue(Entity caster, EntityLivingBase target, ItemStack stack) {
-		if (!(caster instanceof EntityLivingBase)) return true;
+	private static boolean shouldContinue(Entity caster, LivingEntity target, ItemStack stack) {
+		if (!(caster instanceof LivingEntity)) return true;
 
-		ItemStack held = ((EntityLivingBase) caster).getHeldItemMainhand();
+		ItemStack held = ((LivingEntity) caster).getMainHandItem();
 
-		return !target.getUniqueID().equals(caster.getUniqueID()) || !ItemStack.areItemStacksEqual(held, stack);
+		return !target.getUUID().equals(caster.getUUID()) || !ItemStack.matches(held, stack);
 	}
 
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	public boolean run(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
 		Entity caster = spell.getCaster(world);
 		Entity targetEntity = spell.getVictim(world);
 		BlockPos targetPos = spell.getTargetPos();
-		EnumFacing facing = spell.getFaceHit();
+		Direction facing = spell.getFaceHit();
 
 		if (caster == null) return true;
 
@@ -63,17 +61,17 @@ public class ModuleEffectExtract implements IModuleEffect {
 		float powerLevel = (float) (potency / maxPotency);
 		double duration = spellRing.getAttributeValue(world, AttributeRegistry.DURATION, spell);
 
-		if (targetEntity instanceof EntityLivingBase) {
+		if (targetEntity instanceof LivingEntity) {
 			if (!spellRing.taxCaster(world, spell, true)) return false;
 
 			ItemStack stack = ItemStack.EMPTY;
 
 			boolean success = false;
 
-			if (!(targetEntity instanceof EntityPlayer)) {
-				stack = ((EntityLivingBase) targetEntity).getHeldItemMainhand();
+			if (!(targetEntity instanceof Player)) {
+				stack = ((LivingEntity) targetEntity).getMainHandItem();
 				if (stack.isEmpty()) {
-					stack = ((EntityLivingBase) targetEntity).getHeldItemOffhand();
+					stack = ((LivingEntity) targetEntity).getOffhandItem();
 				}
 			}
 			if (!stack.isEmpty()) success = true;
@@ -81,10 +79,10 @@ public class ModuleEffectExtract implements IModuleEffect {
 			if (!success)
 				if (powerLevel <= 0.25) {
 					// back to front of inv
-					if (targetEntity instanceof EntityPlayer) {
-						for (int i = ((EntityPlayer) targetEntity).inventory.getSizeInventory() - 1; i > 0; i--) {
-							ItemStack invStack = ((EntityPlayer) targetEntity).inventory.getStackInSlot(i);
-							if (!invStack.isEmpty() && shouldContinue(caster, (EntityLivingBase) targetEntity, invStack)) {
+					if (targetEntity instanceof Player) {
+						for (int i = ((Player) targetEntity).getInventory().getContainerSize() - 1; i > 0; i--) {
+							ItemStack invStack = ((Player) targetEntity).getInventory().getItem(i);
+							if (!invStack.isEmpty() && shouldContinue(caster, (LivingEntity) targetEntity, invStack)) {
 								stack = invStack;
 								success = true;
 								break;
@@ -93,10 +91,10 @@ public class ModuleEffectExtract implements IModuleEffect {
 					}
 				} else if (powerLevel <= 0.5) {
 					// front to back of inv
-					if (targetEntity instanceof EntityPlayer) {
-						for (int i = 0; i < ((EntityPlayer) targetEntity).inventory.getSizeInventory(); i++) {
-							ItemStack invStack = ((EntityPlayer) targetEntity).inventory.getStackInSlot(i);
-							if (!invStack.isEmpty() && shouldContinue(caster, (EntityLivingBase) targetEntity, invStack)) {
+					if (targetEntity instanceof Player) {
+						for (int i = 0; i < ((Player) targetEntity).getInventory().getContainerSize(); i++) {
+							ItemStack invStack = ((Player) targetEntity).getInventory().getItem(i);
+							if (!invStack.isEmpty() && shouldContinue(caster, (LivingEntity) targetEntity, invStack)) {
 								stack = invStack;
 								success = true;
 								break;
@@ -106,7 +104,7 @@ public class ModuleEffectExtract implements IModuleEffect {
 				} else {
 					//baubles
 					if (powerLevel >= 0.75) {
-						for (ItemStack bauble : BaublesSupport.getAllBaubles((EntityLivingBase) targetEntity)) {
+						for (ItemStack bauble : BaublesSupport.getAllBaubles((LivingEntity) targetEntity)) {
 							if (bauble.isEmpty()) continue;
 							stack = bauble;
 							success = true;
@@ -116,7 +114,7 @@ public class ModuleEffectExtract implements IModuleEffect {
 
 					// remove armor
 					if (!success) {
-						for (ItemStack armorStack : targetEntity.getArmorInventoryList()) {
+						for (ItemStack armorStack : ((LivingEntity) targetEntity).getArmorSlots()) {
 							if (!armorStack.isEmpty()) {
 
 								stack = armorStack;
@@ -128,10 +126,10 @@ public class ModuleEffectExtract implements IModuleEffect {
 
 					// front to back
 					if (!success) {
-						if (targetEntity instanceof EntityPlayer) {
-							for (int i = 0; i < ((EntityPlayer) targetEntity).inventory.getSizeInventory(); i++) {
-								ItemStack invStack = ((EntityPlayer) targetEntity).inventory.getStackInSlot(i);
-								if (!invStack.isEmpty() && shouldContinue(caster, (EntityLivingBase) targetEntity, invStack)) {
+						if (targetEntity instanceof Player) {
+							for (int i = 0; i < ((Player) targetEntity).getInventory().getContainerSize(); i++) {
+								ItemStack invStack = ((Player) targetEntity).getInventory().getItem(i);
+								if (!invStack.isEmpty() && shouldContinue(caster, (LivingEntity) targetEntity, invStack)) {
 									stack = invStack;
 									success = true;
 									break;
@@ -144,40 +142,39 @@ public class ModuleEffectExtract implements IModuleEffect {
 			if (!success || stack.isEmpty())
 				return true;
 
-			ItemStack left = stack.splitStack(Math.max((int) (stack.getMaxStackSize() * powerLevel), 1));
+			ItemStack left = stack.split(Math.max((int) (stack.getMaxStackSize() * powerLevel), 1));
 
-			EntityItem entityitem = new EntityItem(world, targetEntity.posX, targetEntity.posY, targetEntity.posZ, left);
-			entityitem.setPickupDelay((int) (duration));
-			world.spawnEntity(entityitem);
-			world.playSound(null, targetEntity.getPosition(), ModSounds.ENCHANTED_WHASHOOSH, CommonProxy.SoundCategory_WizardryGeneral, 1, RandUtil.nextFloat(0.5f, 1.5f));
+			ItemEntity entityitem = new ItemEntity(world, targetEntity.getX(), targetEntity.getY(), targetEntity.getZ(), left);
+			entityitem.setPickUpDelay((int) (duration));
+			world.addFreshEntity(entityitem);
+			world.playSound(null, targetEntity.blockPosition(), ModSounds.ENCHANTED_WHASHOOSH, SoundSource.NEUTRAL, 1, RandUtil.nextFloat(0.5f, 1.5f));
 
 
 			return true;
 
 		} else if (targetPos != null) {
-			TileEntity tile = world.getTileEntity(targetPos);
+			BlockEntity tile = world.getBlockEntity(targetPos);
 			if (tile != null) {
-				if (tile instanceof ILockableContainer && ((ILockableContainer) tile).isLocked()) return true;
+				if (!BlockUtils.mayUse(world, targetPos, facing == null ? Direction.UP : facing, caster)) return true;
 
-				if (tile.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing)) {
-					IItemHandler cap = tile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing);
-					if (cap == null) return true;
+				IItemHandler cap = world.getCapability(Capabilities.ItemHandler.BLOCK, targetPos, facing);
+				if (cap != null) {
 
 					for (int i = 0; i < cap.getSlots(); i++) {
-						ItemStack extracted = cap.extractItem(i, (int) potency, false);
-						if (!extracted.isEmpty()) {
+						if (!cap.extractItem(i, (int) potency, true).isEmpty()) {
 							if (!spellRing.taxCaster(world, spell, true)) return false;
+							ItemStack extracted = cap.extractItem(i, (int) potency, false);
 
-							Vec3d pos = new Vec3d(targetPos.getX(), targetPos.getY(), targetPos.getZ()).add(0.5, 0.5, 0.5);
+							Vec3 pos = new Vec3(targetPos.getX(), targetPos.getY(), targetPos.getZ()).add(0.5, 0.5, 0.5);
 							if (facing != null)
-								pos = pos.add(new Vec3d(facing.getDirectionVec()).scale(0.5));
+								pos = pos.add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.5));
 							else
 								pos = pos.add(0, 1, 0);
 
-							EntityItem entityitem = new EntityItem(world, pos.x, pos.y, pos.z, extracted);
-							entityitem.setPickupDelay((int) duration);
-							world.spawnEntity(entityitem);
-							world.playSound(null, targetPos, ModSounds.ENCHANTED_WHASHOOSH, CommonProxy.SoundCategory_WizardryGeneral, 1, RandUtil.nextFloat(0.5f, 1.5f));
+							ItemEntity entityitem = new ItemEntity(world, pos.x, pos.y, pos.z, extracted);
+							entityitem.setPickUpDelay((int) duration);
+							world.addFreshEntity(entityitem);
+							world.playSound(null, targetPos, ModSounds.ENCHANTED_WHASHOOSH, SoundSource.NEUTRAL, 1, RandUtil.nextFloat(0.5f, 1.5f));
 
 							return true;
 						}
@@ -190,10 +187,10 @@ public class ModuleEffectExtract implements IModuleEffect {
 	}
 
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceEffect instance, @Nonnull SpellData
-			spell, @Nonnull SpellRing spellRing) {
-		Vec3d position = spell.getTarget(world);
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceEffect instance, SpellData
+			spell, SpellRing spellRing) {
+		Vec3 position = spell.getTarget(world);
 
 		if (position == null) return;
 

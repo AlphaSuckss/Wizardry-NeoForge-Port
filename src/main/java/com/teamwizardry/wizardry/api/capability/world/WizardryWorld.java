@@ -1,39 +1,32 @@
 package com.teamwizardry.wizardry.api.capability.world;
 
 import com.teamwizardry.wizardry.api.SpellObjectManager;
-import com.teamwizardry.wizardry.common.core.nemez.NemezTracker;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.math.BlockPos;
-import net.minecraftforge.common.capabilities.ICapabilitySerializable;
+import com.teamwizardry.wizardry.common.core.TimeLock;
+import com.teamwizardry.wizardry.lib.features.saving.NBTSerializable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
-public interface WizardryWorld extends ICapabilitySerializable<NBTTagCompound> {
-
+public interface WizardryWorld extends NBTSerializable<CompoundTag> {
 	SpellObjectManager getSpellObjectManager();
 
-	NemezTracker addNemezDrive(BlockPos pos, NemezTracker nemezDrive);
+	/** The entities that a spell will send back in time. */
+	TimeLock getTimeLock();
 
-	NemezTracker addNemezDrive(UUID uuid, NemezTracker nemezDrive);
+	/** Remembers blocks that a spell has phased out. The place is where the spell hit. */
+	void phaseOut(BlockPos place, Map<BlockPos, BlockState> blocks);
 
-	void removeNemezDrive(BlockPos pos);
+	/** Puts the blocks back that were phased out at a place. */
+	void phaseIn(BlockPos place);
 
-	void removeNemezDrive(UUID uuid);
-
-	HashMap<BlockPos, NemezTracker> getBlockNemezDrives();
-
-	HashMap<UUID, NemezTracker> getEntityNemezDrives();
-
+	/** How many zombies a player has called up with the reinforcements spell. */
 	int getBackupCount(UUID player);
-
-	void setBackupCount(UUID player, int count);
 
 	void incBackupCount(UUID player);
 
 	void decBackupCount(UUID player);
-
-	HashMap<UUID, Integer> getBackupMap();
-
-	void setBackupMap(HashMap<UUID, Integer> map);
 }

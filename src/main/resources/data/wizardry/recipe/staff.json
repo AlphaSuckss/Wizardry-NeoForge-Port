@@ -1,0 +1,21 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		" A ",
+		" BA",
+		"A  "
+	],
+	"key": {
+		"A": {
+			"tag": "c:nuggets/gold"
+		},
+		"B": {
+			"item": "wizardry:wisdom_wood_planks"
+		}
+	},
+	"result": {
+		"id": "wizardry:staff",
+		"count": 1
+	}
+}

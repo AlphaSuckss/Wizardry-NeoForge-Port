@@ -12,17 +12,15 @@ import com.teamwizardry.wizardry.api.util.RayTrace;
 import com.teamwizardry.wizardry.api.util.RenderUtils;
 import com.teamwizardry.wizardry.common.entity.projectile.EntitySpellProjectile;
 import com.teamwizardry.wizardry.init.ModSounds;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.SoundCategory;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.Level;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
 
 import static com.teamwizardry.wizardry.api.spell.SpellData.DefaultKeys.LOOK;
 
@@ -60,10 +58,10 @@ public class ModuleShapeProjectile implements IModuleShape {
 	 * {@inheritDoc}
 	 */
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceShape instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		if (world.isRemote) return true;
+	public boolean run(Level world, ModuleInstanceShape instance, SpellData spell, SpellRing spellRing) {
+		if (world.isClientSide) return true;
 
-		Vec3d origin = spell.getOriginWithFallback(world);
+		Vec3 origin = spell.getOriginWithFallback(world);
 		if (origin == null) return false;
 
 		double dist = spellRing.getAttributeValue(world, AttributeRegistry.RANGE, spell);
@@ -74,12 +72,12 @@ public class ModuleShapeProjectile implements IModuleShape {
 		IShapeOverrides overrides = spellRing.getOverrideHandler().getConsumerInterface(IShapeOverrides.class);
 
 		EntitySpellProjectile proj = new EntitySpellProjectile(world, spellRing, spell, (float) dist, (float) speed, (float) 0.1, !overrides.onRunProjectile(world, spell, spellRing));
-		proj.setPosition(origin.x, origin.y, origin.z);
-		proj.velocityChanged = true;
+		proj.setPos(origin.x, origin.y, origin.z);
+		proj.hurtMarked = true;
 
-		boolean success = world.spawnEntity(proj);
+		boolean success = world.addFreshEntity(proj);
 		if (success)
-			world.playSound(null, new BlockPos(origin), ModSounds.PROJECTILE_LAUNCH, SoundCategory.PLAYERS, 1f, (float) RandUtil.nextDouble(1, 1.5));
+			world.playSound(null, BlockPos.containing(origin), ModSounds.PROJECTILE_LAUNCH, SoundSource.PLAYERS, 1f, (float) RandUtil.nextDouble(1, 1.5));
 		return success;
 	}
 
@@ -87,8 +85,8 @@ public class ModuleShapeProjectile implements IModuleShape {
 	 * {@inheritDoc}
 	 */
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceShape instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceShape instance, SpellData spell, SpellRing spellRing) {
 		IShapeOverrides overrides = spellRing.getOverrideHandler().getConsumerInterface(IShapeOverrides.class);
 		overrides.onRenderProjectile(world, spell, spellRing);
 	}
@@ -96,14 +94,13 @@ public class ModuleShapeProjectile implements IModuleShape {
 	/**
 	 * {@inheritDoc}
 	 */
-	@NotNull
 	@Override
-	public SpellData renderVisualization(@Nonnull World world, ModuleInstanceShape instance, @Nonnull SpellData data, @Nonnull SpellRing ring, float partialTicks) {
-		Vec3d look = data.getData(LOOK);
+	public SpellData renderVisualization(Level world, ModuleInstanceShape instance, SpellData data, SpellRing ring, float partialTicks) {
+		Vec3 look = data.getData(LOOK);
 
 		Entity caster = data.getCaster(world);
-		Vec3d origin = data.getOrigin(world);
-		Vec3d target;
+		Vec3 origin = data.getOrigin(world);
+		Vec3 target;
 
 		if (look == null) return data;
 		if (caster == null) return data;
@@ -111,12 +108,12 @@ public class ModuleShapeProjectile implements IModuleShape {
 
 		double dist = ring.getAttributeValue(world, AttributeRegistry.RANGE, data);
 
-		double interpPosX = caster.lastTickPosX + (caster.posX - caster.lastTickPosX) * partialTicks;
-		double interpPosY = caster.lastTickPosY + (caster.posY - caster.lastTickPosY) * partialTicks;
-		double interpPosZ = caster.lastTickPosZ + (caster.posZ - caster.lastTickPosZ) * partialTicks;
+		double interpPosX = caster.xOld + (caster.getX() - caster.xOld) * partialTicks;
+		double interpPosY = caster.yOld + (caster.getY() - caster.yOld) * partialTicks;
+		double interpPosZ = caster.zOld + (caster.getZ() - caster.zOld) * partialTicks;
 
-		RayTraceResult result = new RayTrace(
-				world, look, new Vec3d(interpPosX, interpPosY + caster.getEyeHeight(), interpPosZ), dist)
+		HitResult result = new RayTrace(
+				world, look, new Vec3(interpPosX, interpPosY + caster.getEyeHeight(), interpPosZ), dist)
 				.setEntityFilter(input -> input != caster)
 				.setReturnLastUncollidableBlock(true)
 				.setIgnoreBlocksWithoutBoundingBoxes(true)
@@ -134,14 +131,14 @@ public class ModuleShapeProjectile implements IModuleShape {
 	///////////
 	
 	@ModuleOverride("shape_projectile_run")
-	public boolean onRunProjectile(World world, SpellData data, SpellRing shape) {
+	public boolean onRunProjectile(Level world, SpellData data, SpellRing shape) {
 		// Default implementation
 		return false;		
 	}
 
 	
 	@ModuleOverride("shape_projectile_render")
-	public boolean onRenderProjectile(World world, SpellData data, SpellRing shape) {
+	public boolean onRenderProjectile(Level world, SpellData data, SpellRing shape) {
 		// Default implementation
 		return false;
 	}

@@ -1,6 +1,6 @@
 {
-  "parent": "block/fence_post",
-  "textures": {
-    "texture": "wizardry:blocks/wisdom_wood_planks"
-  }
+	"parent": "minecraft:block/fence_post",
+	"textures": {
+		"texture": "wizardry:blocks/wisdom_wood_planks"
+	}
 }

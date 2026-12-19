@@ -1,0 +1,25 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		"AGA",
+		"G G",
+		"AGA"
+	],
+	"key": {
+		"A": {
+			"type": "neoforge:components",
+			"items": "wizardry:orb",
+			"components": {
+				"wizardry:variant": 1
+			}
+		},
+		"G": {
+			"tag": "c:ingots/gold"
+		}
+	},
+	"result": {
+		"id": "wizardry:halo_fake",
+		"count": 1
+	}
+}

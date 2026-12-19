@@ -1,0 +1,25 @@
+{
+	"type": "minecraft:block",
+	"pools": [
+		{
+			"rolls": 1.0,
+			"bonus_rolls": 0.0,
+			"entries": [
+				{
+					"type": "minecraft:item",
+					"name": "wizardry:magicians_worktable"
+				}
+			],
+			"conditions": [
+				{
+					"condition": "minecraft:block_state_property",
+					"block": "wizardry:magicians_worktable",
+					"properties": {
+						"is_left_side": "true"
+					}
+				}
+			]
+		}
+	],
+	"random_sequence": "wizardry:blocks/magicians_worktable"
+}

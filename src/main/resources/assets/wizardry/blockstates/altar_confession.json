@@ -1,7 +1,7 @@
 {
 	"variants": {
-		"normal": {
-			"model": "wizardry:altar_confession"
+		"": {
+			"model": "wizardry:block/altar_confession"
 		}
 	}
 }

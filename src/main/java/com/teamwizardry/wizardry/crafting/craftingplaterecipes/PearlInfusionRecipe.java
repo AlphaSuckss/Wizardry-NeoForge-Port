@@ -1,7 +1,7 @@
 package com.teamwizardry.wizardry.crafting.craftingplaterecipes;
 
-import com.teamwizardry.librarianlib.core.client.ClientTickHandler;
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
+import com.teamwizardry.wizardry.lib.core.client.ClientTickHandler;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
 import com.teamwizardry.wizardry.api.ConfigValues;
 import com.teamwizardry.wizardry.api.block.ICraftingPlateRecipe;
 import com.teamwizardry.wizardry.api.capability.player.mana.IManaCapability;
@@ -16,22 +16,22 @@ import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.common.network.PacketExplode;
 import com.teamwizardry.wizardry.init.ModSounds;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.block.model.ItemCameraTransforms;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.network.play.server.SPacketEntityVelocity;
-import net.minecraft.util.SoundCategory;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.network.NetworkRegistry;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import net.minecraftforge.items.ItemStackHandler;
+import com.teamwizardry.wizardry.lib.gl.GlStateManager;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.Level;
+import com.teamwizardry.wizardry.lib.features.network.NetworkRegistry;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 import java.awt.*;
 import java.util.ArrayList;
@@ -46,19 +46,19 @@ public class PearlInfusionRecipe implements ICraftingPlateRecipe {
 	}
 
 	@Override
-	public boolean doesRecipeExistInWorld(World world, BlockPos pos) {
+	public boolean doesRecipeExistInWorld(Level world, BlockPos pos) {
 		return false;
 	}
 
 	@Override
-	public void tick(World world, BlockPos pos, ItemStack input, ItemStackHandler inventoryHandler, Function<IManaCapability, Double> consumeMana) {
+	public void tick(Level world, BlockPos pos, ItemStack input, ItemStackHandler inventoryHandler, Function<IManaCapability, Double> consumeMana) {
 		if (!ManaManager.isManaFull(input)) {
 			ManaManager.forObject(input).addMana(consumeMana.apply(ManaCapabilityProvider.getCap(input))).close();
 		}
 	}
 
 	@Override
-	public void complete(World world, BlockPos pos, ItemStack input, ItemStackHandler inventoryHandler) {
+	public boolean complete(Level world, BlockPos pos, ItemStack input, ItemStackHandler inventoryHandler) {
 		ArrayList<ItemStack> stacks = new ArrayList<>();
 
 		for (int i = 0; i < inventoryHandler.getSlots(); i++) {
@@ -83,58 +83,43 @@ public class PearlInfusionRecipe implements ICraftingPlateRecipe {
 
 		SpellBuilder builder = new SpellBuilder(stacks, pearlMultiplier);
 
-		NBTTagList list = new NBTTagList();
+		ListTag list = new ListTag();
 		for (SpellRing spellRing : builder.getSpell()) {
-			list.appendTag(spellRing.serializeNBT());
+			list.add(spellRing.serializeNBT());
 		}
 
 		SpellUtils.infuseSpell(input, list);
 
 		//markDirty();
 
-		PacketHandler.NETWORK.sendToAllAround(new PacketExplode(new Vec3d(pos).add(0.5, 0.5, 0.5), Color.CYAN, Color.BLUE, 2, 2, 500, 300, 20, true),
-				new NetworkRegistry.TargetPoint(world.provider.getDimension(), pos.getX(), pos.getY(), pos.getZ(), 256));
+		PacketHandler.NETWORK.sendToAllAround(new PacketExplode(Vec3.atLowerCornerOf(pos).add(0.5, 0.5, 0.5), Color.CYAN, Color.BLUE, 2, 2, 500, 300, 20, true),
+				new NetworkRegistry.TargetPoint(world, pos.getX(), pos.getY(), pos.getZ(), 256));
 
-		world.playSound(null, pos, ModSounds.BASS_BOOM, SoundCategory.BLOCKS, 1f, (float) RandUtil.nextDouble(1, 1.5));
+		world.playSound(null, pos, ModSounds.BASS_BOOM, SoundSource.BLOCKS, 1f, (float) RandUtil.nextDouble(1, 1.5));
 
-		List<Entity> entityList = world.getEntitiesWithinAABBExcludingEntity(null, new AxisAlignedBB(pos).grow(32, 32, 32));
-		for (Entity entity1 : entityList) {
-			double dist = entity1.getDistance(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-			final double upperMag = 3;
-			final double scale = 0.8;
-			double mag = upperMag * (scale * dist / (-scale * dist - 1) + 1);
-			Vec3d dir = entity1.getPositionVector().subtract(new Vec3d(pos).add(0.5, 0.5, 0.5)).normalize().scale(mag);
-
-			entity1.motionX = (dir.x);
-			entity1.motionY = (dir.y);
-			entity1.motionZ = (dir.z);
-			entity1.fallDistance = 0;
-			entity1.velocityChanged = true;
-
-			if (entity1 instanceof EntityPlayerMP)
-				((EntityPlayerMP) entity1).connection.sendPacket(new SPacketEntityVelocity(entity1));
-		}
+		ICraftingPlateRecipe.knockAway(world, pos);
+		return true;
 	}
 
 	@Override
-	public boolean isDone(World world, BlockPos pos, ItemStack stack) {
+	public boolean isDone(Level world, BlockPos pos, ItemStack stack) {
 		return ManaManager.isManaFull(stack);
 	}
 
 	@Override
-	public void canceled(World world, BlockPos pos, ItemStack stack) {
+	public void canceled(Level world, BlockPos pos, ItemStack stack) {
 		ManaManager.forObject(stack).setMana(0).close();
 	}
 
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderInput(World world, BlockPos pos, ItemStack input, float partialTicks) {
+	@OnlyIn(Dist.CLIENT)
+	public void renderInput(Level world, BlockPos pos, ItemStack input, float partialTicks) {
 		GlStateManager.pushMatrix();
 		GlStateManager.translate(0.5, 1, 0.5);
 		GlStateManager.scale(0.4, 0.4, 0.4);
-		GlStateManager.rotate((float) (ClientTickHandler.getTicks() * 10.0), 0, 1, 0);
+		GlStateManager.rotate((float) ((ClientTickHandler.getTicks() + partialTicks) * 10.0), 0, 1, 0);
 		GlStateManager.translate(0, 0.5 + Math.sin((ClientTickHandler.getTicks() + partialTicks) / 5) / 10.0, 0);
-		Minecraft.getMinecraft().getRenderItem().renderItem(input, ItemCameraTransforms.TransformType.NONE);
+		GlStateManager.renderItem(input, ItemDisplayContext.NONE, GlStateManager.light());
 		GlStateManager.popMatrix();
 	}
 }

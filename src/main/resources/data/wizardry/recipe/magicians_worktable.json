@@ -1,0 +1,24 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		" A ",
+		"BBB",
+		"C C"
+	],
+	"key": {
+		"A": {
+			"item": "minecraft:book"
+		},
+		"B": {
+			"item": "wizardry:wisdom_wood_slab"
+		},
+		"C": {
+			"item": "wizardry:wisdom_wood_planks"
+		}
+	},
+	"result": {
+		"id": "wizardry:magicians_worktable",
+		"count": 1
+	}
+}

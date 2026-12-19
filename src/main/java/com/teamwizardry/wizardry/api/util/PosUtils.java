@@ -1,97 +1,62 @@
 package com.teamwizardry.wizardry.api.util;
 
-import net.minecraft.block.Block;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.network.play.server.SPacketEntityVelocity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
 import java.util.List;
 
-import static net.minecraft.util.EnumFacing.*;
-
-/**
- * Created by Demoniaque on 8/27/2016.
- */
 public final class PosUtils {
+	public static final List<Direction> symmetricFacingValues = List.of(Direction.UP, Direction.DOWN, Direction.EAST, Direction.WEST, Direction.SOUTH, Direction.NORTH);
 
-	public static final ArrayList<EnumFacing> symmetricFacingValues = new ArrayList<>();
-
-	static {
-		symmetricFacingValues.add(EnumFacing.UP);
-		symmetricFacingValues.add(EnumFacing.DOWN);
-		symmetricFacingValues.add(EnumFacing.EAST);
-		symmetricFacingValues.add(EnumFacing.WEST);
-		symmetricFacingValues.add(EnumFacing.SOUTH);
-		symmetricFacingValues.add(EnumFacing.NORTH);
+	private PosUtils() {
 	}
 
-	public static EnumFacing[] getPerpendicularFacings(EnumFacing facing) {
-		switch (facing) {
-			case DOWN:
-			case UP:
-				return EnumFacing.HORIZONTALS;
-			case NORTH:
-			case SOUTH:
-				return new EnumFacing[]{UP, DOWN, WEST, EAST};
-			case WEST:
-			case EAST:
-				return new EnumFacing[]{UP, DOWN, NORTH, SOUTH};
-		}
-
-		return new EnumFacing[]{};
+	/** Call this while magic holds something up, or servers kick the player for flying. */
+	public static void allowFloating(Entity entity) {
+		if (entity instanceof ServerPlayer player && player.connection != null) player.connection.aboveGroundTickCount = 0;
 	}
 
+	public static Direction[] getPerpendicularFacings(Direction facing) {
+		return switch (facing.getAxis()) {
+			case Y -> new Direction[]{Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
+			case Z -> new Direction[]{Direction.UP, Direction.DOWN, Direction.WEST, Direction.EAST};
+			case X -> new Direction[]{Direction.UP, Direction.DOWN, Direction.NORTH, Direction.SOUTH};
+		};
+	}
+
+	/** Finds a block at a place, beside it, or just below one of those. */
 	@Nullable
-	public static BlockPos checkNeighborBlocksThoroughly(World world, BlockPos origin, Block desiredBlockToFind) {
-		if (world.getBlockState(origin).getBlock() == desiredBlockToFind) return origin;
-
-		for (EnumFacing facing : EnumFacing.values()) {
-			BlockPos pos = origin.offset(facing);
-			if (world.getBlockState(pos).getBlock() == desiredBlockToFind) return pos;
-
-			BlockPos pos2 = pos.offset(EnumFacing.DOWN);
-			if (world.getBlockState(pos2).getBlock() == desiredBlockToFind) return pos2;
+	public static BlockPos checkNeighborBlocksThoroughly(Level world, BlockPos origin, Block block) {
+		if (world.getBlockState(origin).is(block)) return origin;
+		for (Direction facing : Direction.values()) {
+			BlockPos pos = origin.relative(facing);
+			if (world.getBlockState(pos).is(block)) return pos;
+			if (world.getBlockState(pos.below()).is(block)) return pos.below();
 		}
 		return null;
 	}
 
-	public static Vec3d vecFromRotations(float rotationPitch, float rotationYaw) {
-		return Vec3d.fromPitchYaw(rotationPitch, rotationYaw);
+	public static Vec3 vecFromRotations(float pitch, float yaw) {
+		return Vec3.directionFromRotation(pitch, yaw);
 	}
 
-	public static float[] vecToRotations(Vec3d vec) {
-		float yaw = (float) MathHelper.atan2(vec.z, vec.x);
-		float pitch = (float) Math.asin(vec.y / vec.length());
-		return new float[]{(float) Math.toDegrees(pitch), (float) Math.toDegrees(yaw) + 90};
-	}
-
-	public static void boom(World world, Vec3d pos, @Nullable Entity excluded, double scale, boolean reverseDirection) {
-		List<Entity> entityList = world.getEntitiesWithinAABBExcludingEntity(excluded, new AxisAlignedBB(new BlockPos(pos)).grow(32, 32, 32));
-		for (Entity entity1 : entityList) {
-			double x = entity1.getDistance(pos.x, pos.y, pos.z) / 32.0;
-			double magY;
-
-			if (reverseDirection) magY = x;
-			else magY = -x + 1;
-
-			Vec3d dir = entity1.getPositionVector().subtract(pos).normalize().scale(reverseDirection ? -1 : 1).scale(magY).scale(scale);
-
-			entity1.motionX += (dir.x);
-			entity1.motionY += (dir.y);
-			entity1.motionZ += (dir.z);
-			entity1.fallDistance = 0;
-			entity1.velocityChanged = true;
-
-			if (entity1 instanceof EntityPlayerMP)
-				((EntityPlayerMP) entity1).connection.sendPacket(new SPacketEntityVelocity(entity1));
+	/** Throws everything within 32 blocks away from a place, or pulls it in. */
+	public static void boom(Level world, Vec3 pos, @Nullable Entity excluded, double scale, boolean pull) {
+		for (Entity entity : world.getEntities(excluded, AABB.ofSize(pos, 65, 65, 65))) {
+			double distance = entity.position().distanceTo(pos) / 32;
+			// The corners of the box are further away.
+			if (distance > 1 || entity.isSpectator()) continue;
+			double strength = pull ? distance : 1 - distance;
+			entity.setDeltaMovement(entity.getDeltaMovement().add(entity.position().subtract(pos).normalize().scale((pull ? -1 : 1) * strength * scale)));
+			entity.fallDistance = 0;
+			entity.hurtMarked = true;
 		}
 	}
 }

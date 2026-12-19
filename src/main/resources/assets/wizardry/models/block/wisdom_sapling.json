@@ -1,6 +1,7 @@
 {
-  "parent": "block/cross",
-  "textures": {
-    "cross": "wizardry:blocks/wisdom_sapling"
-  }
+	"parent": "block/cross",
+	"textures": {
+		"cross": "wizardry:blocks/wisdom_sapling"
+	},
+	"render_type": "minecraft:cutout"
 }

@@ -1,0 +1,9 @@
+{
+	"consume": true,
+	"input": {
+		"tag": "c:nuggets/gold"
+	},
+	"output": {
+		"block": "wizardry:nacre_fluid"
+	}
+}

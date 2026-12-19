@@ -1,201 +1,167 @@
 package com.teamwizardry.wizardry.common.entity;
 
-import com.google.common.base.Optional;
-import com.google.common.base.Predicate;
 import com.teamwizardry.wizardry.api.capability.world.WizardryWorldCapability;
 import com.teamwizardry.wizardry.common.entity.ai.EntityAIFollowPlayer;
 import com.teamwizardry.wizardry.common.entity.ai.EntityAILivingAttack;
-import com.teamwizardry.wizardry.common.entity.ai.EntityAITargetFiltered;
-import net.minecraft.block.Block;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.EnumCreatureAttribute;
-import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.*;
-import net.minecraft.entity.monster.EntityMob;
-import net.minecraft.entity.monster.EntityPigZombie;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.SoundEvents;
-import net.minecraft.network.datasync.DataParameter;
-import net.minecraft.network.datasync.DataSerializers;
-import net.minecraft.network.datasync.EntityDataManager;
-import net.minecraft.util.DamageSource;
-import net.minecraft.util.SoundEvent;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import com.teamwizardry.wizardry.init.ModEntities;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.MoveTowardsRestrictionGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.ZombifiedPiglin;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.Optional;
 import java.util.UUID;
 
-public class EntityBackupZombie extends EntityMob {
+/** A zombie that a spell calls to fight for its caster for a while. */
+public class EntityBackupZombie extends Monster {
+	private static final EntityDataAccessor<Boolean> ARMS_RAISED = SynchedEntityData.defineId(EntityBackupZombie.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Optional<UUID>> OWNER = SynchedEntityData.defineId(EntityBackupZombie.class, EntityDataSerializers.OPTIONAL_UUID);
+	private int time;
 
-	private static final DataParameter<Boolean> ARMS_RAISED = EntityDataManager.createKey(EntityBackupZombie.class, DataSerializers.BOOLEAN);
-	private static final DataParameter<Integer> TIMER = EntityDataManager.createKey(EntityBackupZombie.class, DataSerializers.VARINT);
-	private static final DataParameter<Optional<UUID>> OWNER = EntityDataManager.createKey(EntityBackupZombie.class, DataSerializers.OPTIONAL_UNIQUE_ID);
-
-	public EntityBackupZombie(World world) {
-		super(world);
-		this.setSize(0.6F, 1.95F);
+	public EntityBackupZombie(EntityType<? extends EntityBackupZombie> type, Level level) {
+		super(type, level);
 	}
 
-	public EntityBackupZombie(World world, EntityLivingBase owner, int time) {
-		this(world);
-		setTime(time);
-		setOwner(owner.getUniqueID());
+	public EntityBackupZombie(Level level, LivingEntity owner, int time) {
+		this(ModEntities.SUMMON_ZOMBIE, level);
+		this.time = time;
+		entityData.set(OWNER, Optional.of(owner.getUUID()));
+	}
+
+	public static AttributeSupplier.Builder createAttributes() {
+		return Monster.createMonsterAttributes().add(Attributes.FOLLOW_RANGE, 35).add(Attributes.MOVEMENT_SPEED, 0.23).add(Attributes.ATTACK_DAMAGE, 3).add(Attributes.ARMOR, 2);
 	}
 
 	@Override
-	protected void initEntityAI() {
-		this.tasks.addTask(0, new EntityAISwimming(this));
-		this.tasks.addTask(2, new EntityAILivingAttack(this, 1.0D, false));
-		this.tasks.addTask(5, new EntityAIMoveTowardsRestriction(this, 1.0D));
-		this.tasks.addTask(6, new EntityAIFollowPlayer(this, 1.0D, 10.0F, 2.0F));
-		this.tasks.addTask(7, new EntityAIWanderAvoidWater(this, 1.0D));
-		this.tasks.addTask(8, new EntityAIWatchClosest(this, EntityPlayer.class, 8.0F));
-		this.tasks.addTask(8, new EntityAILookIdle(this));
-		this.applyEntityAI();
+	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+		super.defineSynchedData(builder);
+		builder.define(ARMS_RAISED, false);
+		builder.define(OWNER, Optional.empty());
 	}
 
-	private void applyEntityAI() {
-		this.targetTasks.addTask(1, new EntityAIHurtByTarget(this, true, EntityPigZombie.class));
-		this.targetTasks.addTask(4, new EntityAITargetFiltered<>(this, EntityMob.class, false, new Predicate<Entity>() {
-			public boolean apply(@Nullable Entity entity) {
-				if (entity == null) return false;
-				if (entity.getDataManager().getAll() == null) return false;
-
-				boolean success = false;
-				for (EntityDataManager.DataEntry<?> entry : entity.getDataManager().getAll()) {
-					if (entry.getKey().equals(OWNER)) {
-						success = true;
-						break;
-					}
-				}
-				if (!success) return false;
-
-				UUID theirOwner = null;
-				Object ownerObj = entity.getDataManager().get(OWNER);
-				if (ownerObj != null && ownerObj instanceof Optional && ((Optional<?>) ownerObj).isPresent() && ((Optional<?>) ownerObj).get() instanceof UUID)
-					theirOwner = entity.getDataManager().get(OWNER).orNull();
-
-				return !(theirOwner != null && getDataManager().get(OWNER).isPresent() && theirOwner.equals(getDataManager().get(OWNER).get()));
-			}
-		}));
+	/** It belongs to the world its caster called it in, which counts it. */
+	@Override
+	public boolean canChangeDimensions(Level from, Level to) {
+		return false;
 	}
 
-	protected void applyEntityAttributes() {
-		super.applyEntityAttributes();
-		this.getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).setBaseValue(35.0D);
-		this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(0.23D);
-		this.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(3.0D);
-		this.getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(2.0D);
+	@Override
+	protected void registerGoals() {
+		goalSelector.addGoal(0, new FloatGoal(this));
+		goalSelector.addGoal(2, new EntityAILivingAttack(this, 1, false));
+		goalSelector.addGoal(5, new MoveTowardsRestrictionGoal(this, 1));
+		goalSelector.addGoal(6, new EntityAIFollowPlayer(this, 1, 10, 2));
+		goalSelector.addGoal(7, new WaterAvoidingRandomStrollGoal(this, 1));
+		goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 8));
+		goalSelector.addGoal(8, new RandomLookAroundGoal(this));
+		targetSelector.addGoal(1, new HurtByTargetGoal(this).setAlertOthers(ZombifiedPiglin.class));
+		targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Monster.class, 10, false, false, target -> !isFriend(target)));
 	}
 
-	protected void entityInit() {
-		super.entityInit();
-		this.getDataManager().register(ARMS_RAISED, Boolean.FALSE);
-		this.getDataManager().register(TIMER, 0);
-		this.getDataManager().register(OWNER, Optional.of(UUID.randomUUID()));
+	private boolean isFriend(Entity entity) {
+		UUID owner = getOwner();
+		return owner != null && (owner.equals(entity.getUUID()) || entity instanceof EntityBackupZombie zombie && owner.equals(zombie.getOwner()));
 	}
 
-	@SideOnly(Side.CLIENT)
+	@Override
+	public boolean canAttack(LivingEntity target) {
+		return !isFriend(target) && super.canAttack(target);
+	}
+
 	public boolean isArmsRaised() {
-		return this.getDataManager().get(ARMS_RAISED);
+		return entityData.get(ARMS_RAISED);
 	}
 
 	public void setArmsRaised(boolean armsRaised) {
-		this.getDataManager().set(ARMS_RAISED, armsRaised);
+		entityData.set(ARMS_RAISED, armsRaised);
 	}
 
-	public void setTime(int time) {
-		this.getDataManager().set(TIMER, time);
-	}
-
-	public void setOwner(UUID owner) {
-		this.getDataManager().set(OWNER, Optional.of(owner));
-	}
-
+	@Nullable
 	public UUID getOwner() {
-		return this.getDataManager().get(OWNER).get();
+		return entityData.get(OWNER).orElse(null);
 	}
 
 	@Override
-	public void notifyDataManagerChange(@Nonnull DataParameter<?> key) {
-		super.notifyDataManagerChange(key);
+	public void aiStep() {
+		super.aiStep();
+		if (level().isClientSide || isNoAi()) return;
+		if (--time <= 0) discard();
+		if (getLastHurtByMob() != null && isFriend(getLastHurtByMob())) setLastHurtByMob(null);
 	}
 
 	@Override
-	public void onLivingUpdate() {
-		super.onLivingUpdate();
-
-		if (world.isRemote) return;
-		if (isAIDisabled()) return;
-
-		if (ticksExisted >= getDataManager().get(TIMER)) {
-			world.removeEntity(this);
-			WizardryWorldCapability.get(world).decBackupCount(getOwner());
-		}
-
-		UUID uuid = null;
-		if (getRevengeTarget() != null) uuid = getRevengeTarget().getUniqueID();
-		if (uuid != null && getDataManager().get(OWNER).isPresent() && uuid.equals(getDataManager().get(OWNER).get())) {
-			setRevengeTarget(null);
-		}
+	public void remove(RemovalReason reason) {
+		// The caster may call another one, whichever way this one is gone.
+		if (!level().isClientSide && !isRemoved() && reason.shouldDestroy() && getOwner() != null) WizardryWorldCapability.get(level()).decBackupCount(getOwner());
+		super.remove(reason);
 	}
 
 	@Override
-	public boolean attackEntityAsMob(Entity entityIn) {
-		boolean flag = super.attackEntityAsMob(entityIn);
-		if (flag) {
-			float f = this.world.getDifficultyForLocation(new BlockPos(this)).getAdditionalDifficulty();
-
-			if (this.getHeldItemMainhand().isEmpty() && this.isBurning() && this.rand.nextFloat() < f * 0.3F) {
-				entityIn.setFire(2 * (int) f);
-			}
-		}
-
-		return flag;
+	public boolean doHurtTarget(Entity entity) {
+		if (!super.doHurtTarget(entity)) return false;
+		float difficulty = level().getCurrentDifficultyAt(blockPosition()).getEffectiveDifficulty();
+		if (getMainHandItem().isEmpty() && isOnFire() && random.nextFloat() < difficulty * 0.3f) entity.igniteForSeconds(2 * (int) difficulty);
+		return true;
 	}
 
 	@Override
 	protected SoundEvent getAmbientSound() {
-		return SoundEvents.ENTITY_ZOMBIE_AMBIENT;
+		return SoundEvents.ZOMBIE_AMBIENT;
 	}
 
 	@Override
-	protected SoundEvent getHurtSound(DamageSource damageSourceIn) {
-		return SoundEvents.ENTITY_ZOMBIE_HURT;
+	protected SoundEvent getHurtSound(DamageSource source) {
+		return SoundEvents.ZOMBIE_HURT;
 	}
 
 	@Override
 	protected SoundEvent getDeathSound() {
-		return SoundEvents.ENTITY_ZOMBIE_DEATH;
-	}
-
-	protected SoundEvent getStepSound() {
-		return SoundEvents.ENTITY_ZOMBIE_STEP;
+		return SoundEvents.ZOMBIE_DEATH;
 	}
 
 	@Override
-	protected void playStepSound(BlockPos pos, Block blockIn) {
-		this.playSound(this.getStepSound(), 0.15F, 1.0F);
-	}
-
-	@Nonnull
-	@Override
-	public EnumCreatureAttribute getCreatureAttribute() {
-		return EnumCreatureAttribute.UNDEAD;
+	protected void playStepSound(BlockPos pos, BlockState state) {
+		playSound(SoundEvents.ZOMBIE_STEP, 0.15f, 1);
 	}
 
 	@Override
-	public float getEyeHeight() {
-		return 1.74F;
-	}
-
-	@Override
-	protected boolean canDropLoot() {
+	protected boolean shouldDropLoot() {
 		return false;
+	}
+
+	@Override
+	public void addAdditionalSaveData(CompoundTag compound) {
+		super.addAdditionalSaveData(compound);
+		compound.putInt("time", time);
+		if (getOwner() != null) compound.putUUID("owner", getOwner());
+	}
+
+	@Override
+	public void readAdditionalSaveData(CompoundTag compound) {
+		super.readAdditionalSaveData(compound);
+		time = compound.getInt("time");
+		if (compound.hasUUID("owner")) entityData.set(OWNER, Optional.of(compound.getUUID("owner")));
 	}
 }

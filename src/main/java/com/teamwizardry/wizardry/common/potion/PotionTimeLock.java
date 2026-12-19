@@ -1,77 +1,33 @@
 package com.teamwizardry.wizardry.common.potion;
 
-import com.teamwizardry.wizardry.common.core.WizardryNemezManager;
-import com.teamwizardry.wizardry.common.core.nemez.NemezTracker;
-// import com.teamwizardry.wizardry.common.module.effects.ModuleEffectTimeLock;
+import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.init.ModPotions;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.ai.attributes.AbstractAttributeMap;
-import net.minecraftforge.event.entity.item.ItemTossEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.PlayerEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
-import net.minecraftforge.fml.relauncher.Side;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 
-import javax.annotation.Nonnull;
-import java.util.List;
-import java.util.UUID;
-
-/**
- * Created by Demoniaque.
- */
-/*
-@Mod.EventBusSubscriber
+/** Shown while an entity is time locked, see {@link com.teamwizardry.wizardry.common.core.TimeLock}. Its items stay where they are. */
+@EventBusSubscriber(modid = Wizardry.MODID)
 public class PotionTimeLock extends PotionBase {
-
 	public PotionTimeLock() {
-		super("time_lcok", true, 0x00003C);
+		super(MobEffectCategory.HARMFUL, 0x00003C);
 	}
 
 	@SubscribeEvent
 	public static void dropItem(ItemTossEvent event) {
-		if (event.getPlayer().isPotionActive(ModPotions.TIME_LOCK)) event.setCanceled(true);
+		Player player = event.getPlayer();
+		if (!player.hasEffect(ModPotions.TIME_LOCK) || player.isDeadOrDying()) return;
+		// The stack has left the inventory already. What does not fit back in is dropped after all.
+		if (!player.getInventory().add(event.getEntity().getItem())) return;
+		event.setCanceled(true);
 	}
 
 	@SubscribeEvent
-	public static void itemPick(PlayerEvent.ItemPickupEvent event) {
-		if (event.player.isPotionActive(ModPotions.TIME_LOCK)) event.setCanceled(true);
-	}
-
-	@SubscribeEvent
-	public static void tickPlayer(TickEvent.WorldTickEvent event) {
-		if (event.side != Side.SERVER) return;
-		if (event.phase != TickEvent.Phase.END) return;
-
-		for (UUID caster : ModuleEffectTimeLock.timeLockedEntities.keySet()) {
-
-			NemezTracker tracker = WizardryNemezManager.getOrCreateNemezDrive(event.world, caster);
-			for (UUID uuid : ModuleEffectTimeLock.timeLockedEntities.get(caster)) {
-				List<EntityLivingBase> entities = event.world.getEntities(EntityLivingBase.class, input -> {
-					if (input != null) {
-						return input.getUniqueID().equals(uuid);
-					}
-					return false;
-				});
-				if (entities.size() == 1) {
-					EntityLivingBase e = entities.get(0);
-
-					if (e.isPotionActive(ModPotions.TIME_LOCK)) {
-						tracker.trackEntity(e);
-					}
-				}
-			}
-		}
-	}
-
-	@Override
-	public void applyAttributesModifiersToEntity(EntityLivingBase entityLivingBaseIn, @Nonnull AbstractAttributeMap attributeMapIn, int amplifier) {
-		super.applyAttributesModifiersToEntity(entityLivingBaseIn, attributeMapIn, amplifier);
-	}
-
-	@Override
-	public void removeAttributesModifiersFromEntity(EntityLivingBase entityLivingBaseIn, @Nonnull AbstractAttributeMap attributeMapIn, int amplifier) {
-		super.removeAttributesModifiersFromEntity(entityLivingBaseIn, attributeMapIn, amplifier);
+	public static void itemPick(ItemEntityPickupEvent.Pre event) {
+		if (event.getPlayer().hasEffect(ModPotions.TIME_LOCK)) event.setCanPickup(TriState.FALSE);
 	}
 }
-*/

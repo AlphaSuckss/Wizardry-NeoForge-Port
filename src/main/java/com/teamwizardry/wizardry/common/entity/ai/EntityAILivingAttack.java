@@ -1,49 +1,32 @@
 package com.teamwizardry.wizardry.common.entity.ai;
 
 import com.teamwizardry.wizardry.common.entity.EntityBackupZombie;
-import net.minecraft.entity.EntityCreature;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.ai.EntityAIAttackMelee;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 
-public class EntityAILivingAttack extends EntityAIAttackMelee {
-	private final EntityLivingBase entity;
+public class EntityAILivingAttack extends MeleeAttackGoal {
+	private final EntityBackupZombie zombie;
 	private int raiseArmTicks;
 
-	public EntityAILivingAttack(EntityLivingBase entity, double speedIn, boolean longMemoryIn) {
-		super((EntityCreature) entity, speedIn, longMemoryIn);
-		this.entity = entity;
+	public EntityAILivingAttack(EntityBackupZombie zombie, double speed, boolean longMemory) {
+		super(zombie, speed, longMemory);
+		this.zombie = zombie;
 	}
 
-	/**
-	 * Execute a one shot task or start executing a continuous task
-	 */
 	@Override
-	public void startExecuting() {
-		super.startExecuting();
-		this.raiseArmTicks = 0;
+	public void start() {
+		super.start();
+		raiseArmTicks = 0;
 	}
 
-	/**
-	 * Reset the task's internal state. Called when this task is interrupted by another one
-	 */
 	@Override
-	public void resetTask() {
-		super.resetTask();
-		if (entity instanceof EntityBackupZombie) ((EntityBackupZombie) entity).setArmsRaised(false);
+	public void stop() {
+		super.stop();
+		zombie.setArmsRaised(false);
 	}
 
-	/**
-	 * Keep ticking a continuous task that has already been started
-	 */
 	@Override
-	public void updateTask() {
-		super.updateTask();
-		++this.raiseArmTicks;
-
-		if (this.raiseArmTicks >= 5 && this.attackTick < 10) {
-			if (entity instanceof EntityBackupZombie) ((EntityBackupZombie) entity).setArmsRaised(true);
-		} else {
-			if (entity instanceof EntityBackupZombie) ((EntityBackupZombie) entity).setArmsRaised(false);
-		}
+	public void tick() {
+		super.tick();
+		zombie.setArmsRaised(++raiseArmTicks >= 5 && getTicksUntilNextAttack() < getAttackInterval() / 2);
 	}
 }

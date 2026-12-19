@@ -3,10 +3,9 @@ package com.teamwizardry.wizardry.api.spell;
 import com.teamwizardry.wizardry.api.spell.module.ModuleInstance;
 import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceModifier;
 import com.teamwizardry.wizardry.api.spell.module.ModuleRegistry;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 
-import javax.annotation.Nonnull;
 import java.util.*;
 
 public class SpellBuilder {
@@ -25,12 +24,11 @@ public class SpellBuilder {
 		spell = toSpell(inventory, constructorFriendlyThing);
 	}
 
-	@Nonnull
 	private static List<List<ItemStack>> brancher(List<ItemStack> inventory, Item identifier) {
 		List<List<ItemStack>> branches = new ArrayList<>();
 		List<ItemStack> temp = new ArrayList<>();
 		for (ItemStack stack : inventory) {
-			if (ItemStack.areItemsEqual(new ItemStack(identifier), stack)) {
+			if (ItemStack.isSameItem(new ItemStack(identifier), stack)) {
 				if (!temp.isEmpty()) branches.add(temp);
 				temp = new ArrayList<>();
 			} else temp.add(stack);

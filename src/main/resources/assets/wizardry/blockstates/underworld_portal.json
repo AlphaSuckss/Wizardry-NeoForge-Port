@@ -1,5 +1,7 @@
 {
 	"variants": {
-		"normal": {}
+		"": {
+			"model": "wizardry:block/underworld_portal"
+		}
 	}
 }

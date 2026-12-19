@@ -1,10 +1,10 @@
 package com.teamwizardry.wizardry.common.module.shapes;
 
-import com.teamwizardry.librarianlib.features.math.interpolate.numeric.InterpFloatInOut;
-import com.teamwizardry.librarianlib.features.math.interpolate.position.InterpLine;
-import com.teamwizardry.librarianlib.features.particle.ParticleBuilder;
-import com.teamwizardry.librarianlib.features.particle.ParticleSpawner;
-import com.teamwizardry.librarianlib.features.particle.functions.InterpColorHSV;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.numeric.InterpFloatInOut;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.position.InterpLine;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleBuilder;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleSpawner;
+import com.teamwizardry.wizardry.lib.features.particle.functions.InterpColorHSV;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.NBTConstants;
 import com.teamwizardry.wizardry.api.spell.SpellData;
@@ -19,16 +19,14 @@ import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.api.util.RayTrace;
 import com.teamwizardry.wizardry.api.util.RenderUtils;
 import com.teamwizardry.wizardry.api.util.interp.InterpScale;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.Level;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
 
 import static com.teamwizardry.wizardry.api.spell.SpellData.DefaultKeys.*;
 
@@ -67,12 +65,12 @@ public class ModuleShapeCone implements IModuleShape {
 	 * {@inheritDoc}
 	 */
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceShape instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	public boolean run(Level world, ModuleInstanceShape instance, SpellData spell, SpellRing spellRing) {
 		float yaw = spell.getYaw();
 		float pitch = spell.getPitch();
 		Entity caster = spell.getCaster(world);
 
-		Vec3d origin = spell.getOriginHand(world);
+		Vec3 origin = spell.getOriginHand(world);
 		if (origin == null) return false;
 
 		double range = spellRing.getAttributeValue(world, AttributeRegistry.RANGE, spell);
@@ -92,24 +90,25 @@ public class ModuleShapeCone implements IModuleShape {
 			float newPitch = pitch + RandUtil.nextFloat(-angle, angle);
 			float newYaw = yaw + RandUtil.nextFloat(-angle, angle);
 
-			Vec3d target = PosUtils.vecFromRotations(newPitch, newYaw);
+			Vec3 target = PosUtils.vecFromRotations(newPitch, newYaw);
 
 			SpellData newSpell = spell.copy();
 
-			RayTraceResult result = new RayTrace(world, target.normalize(), origin, range)
+			HitResult result = new RayTrace(world, target.normalize(), origin, range)
 					.setEntityFilter(input -> input != caster)
 					.trace();
 
-			Vec3d lookFallback = spell.getData(LOOK);
-			if (lookFallback != null) lookFallback.scale(range);
+			Vec3 lookFallback = spell.getData(LOOK);
+			if (lookFallback != null) lookFallback = origin.add(lookFallback.scale(range));
 			newSpell.processTrace(result, lookFallback);
 
-			instance.sendRenderPacket(world, newSpell, spellRing);        // Is already executed via SpellRing.runSpellRing() ???
+			// One for each ray. What runSpellRing sends afterwards has no target.
+			instance.sendRenderPacket(world, newSpell, spellRing);
 
-			newSpell.addData(ORIGIN, result.hitVec);
+			newSpell.addData(ORIGIN, result.getLocation());
 
 			if (spellRing.getChildRing() != null) {
-				spellRing.getChildRing().runSpellRing(world, newSpell.copy(), true);
+				spellRing.getChildRing().runSpellRing(world, newSpell, true);
 			}
 		}
 
@@ -120,20 +119,20 @@ public class ModuleShapeCone implements IModuleShape {
 	 * {@inheritDoc}
 	 */
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceShape instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceShape instance, SpellData spell, SpellRing spellRing) {
 		IShapeOverrides overrides = spellRing.getOverrideHandler().getConsumerInterface(IShapeOverrides.class);
 		if (overrides.onRenderCone(world, spell, spellRing)) return;
 
-		Vec3d target = spell.getTarget(world);
+		Vec3 target = spell.getTarget(world);
 
 		if (target == null) return;
 
-		Vec3d origin = spell.getOriginHand(world);
+		Vec3 origin = spell.getOriginHand(world);
 		if (origin == null) return;
 
 		ParticleBuilder lines = new ParticleBuilder(10);
-		lines.setRender(new ResourceLocation(Wizardry.MODID, NBTConstants.MISC.SPARKLE_BLURRED));
+		lines.setRender(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
 		lines.setScaleFunction(new InterpScale(0.5f, 0));
 		lines.setColorFunction(new InterpColorHSV(spellRing.getPrimaryColor(), spellRing.getSecondaryColor()));
 		ParticleSpawner.spawn(lines, world, new InterpLine(origin, target), (int) target.distanceTo(origin) * 4, 0, (aFloat, particleBuilder) -> {
@@ -145,27 +144,26 @@ public class ModuleShapeCone implements IModuleShape {
 	/**
 	 * {@inheritDoc}
 	 */
-	@NotNull
 	@Override
-	public SpellData renderVisualization(@Nonnull World world, ModuleInstanceShape instance, @Nonnull SpellData data, @Nonnull SpellRing ring, float partialTicks) {
-		Vec3d look = data.getData(LOOK);
+	public SpellData renderVisualization(Level world, ModuleInstanceShape instance, SpellData data, SpellRing ring, float partialTicks) {
+		Vec3 look = data.getData(LOOK);
 
 		Entity caster = data.getCaster(world);
-		Vec3d origin = data.getOrigin(world);
-		Vec3d target;
+		Vec3 origin = data.getOrigin(world);
+		Vec3 target;
 
 		if (look == null) return data;
 		if (caster == null) return data;
 		if (origin == null) return data;
 
-		double interpPosX = caster.lastTickPosX + (caster.posX - caster.lastTickPosX) * partialTicks;
-		double interpPosY = caster.lastTickPosY + (caster.posY - caster.lastTickPosY) * partialTicks;
-		double interpPosZ = caster.lastTickPosZ + (caster.posZ - caster.lastTickPosZ) * partialTicks;
+		double interpPosX = caster.xOld + (caster.getX() - caster.xOld) * partialTicks;
+		double interpPosY = caster.yOld + (caster.getY() - caster.yOld) * partialTicks;
+		double interpPosZ = caster.zOld + (caster.getZ() - caster.zOld) * partialTicks;
 
 		double dist = ring.getAttributeValue(world, AttributeRegistry.RANGE, data);
 
-		RayTraceResult result = new RayTrace(
-				world, look, new Vec3d(interpPosX, interpPosY + caster.getEyeHeight(), interpPosZ), dist)
+		HitResult result = new RayTrace(
+				world, look, new Vec3(interpPosX, interpPosY + caster.getEyeHeight(), interpPosZ), dist)
 				.setEntityFilter(input -> input != caster)
 				.setReturnLastUncollidableBlock(true)
 				.setIgnoreBlocksWithoutBoundingBoxes(true)
@@ -184,12 +182,12 @@ public class ModuleShapeCone implements IModuleShape {
 	/////////////
 	
 	@ModuleOverride("shape_cone_run")
-	public void onRunCone(World world, SpellData data, SpellRing shape) {
+	public void onRunCone(Level world, SpellData data, SpellRing shape) {
 		// Default implementation
 	}
 	
 	@ModuleOverride("shape_cone_render")
-	public boolean onRenderCone(World world, SpellData data, SpellRing shape) {
+	public boolean onRenderCone(Level world, SpellData data, SpellRing shape) {
 		// Default implementation
 		return false;
 	}

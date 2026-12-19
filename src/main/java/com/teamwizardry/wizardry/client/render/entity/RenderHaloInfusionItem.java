@@ -1,67 +1,43 @@
 package com.teamwizardry.wizardry.client.render.entity;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.teamwizardry.wizardry.common.entity.EntityHaloInfusionItem;
-import com.teamwizardry.wizardry.common.tile.TileHaloInfuser;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.block.model.ItemCameraTransforms;
-import net.minecraft.client.renderer.entity.Render;
-import net.minecraft.client.renderer.entity.RenderManager;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
+public class RenderHaloInfusionItem extends EntityRenderer<EntityHaloInfusionItem> {
+	private final ItemRenderer items;
 
-/**
- * Created by Demoniaque on 8/25/2016.
- */
-public class RenderHaloInfusionItem extends Render<EntityHaloInfusionItem> {
-
-	public RenderHaloInfusionItem(RenderManager renderManager) {
-		super(renderManager);
+	public RenderHaloInfusionItem(EntityRendererProvider.Context context) {
+		super(context);
+		items = context.getItemRenderer();
 	}
 
 	@Override
-	public boolean canRenderName(EntityHaloInfusionItem entity) {
-		return false;
+	public void render(EntityHaloInfusionItem entity, float yaw, float partialTicks, PoseStack pose, MultiBufferSource buffers, int light) {
+		ItemStack stack = entity.getHaloInfusionItem().getStack();
+		if (stack.isEmpty() || entity.getAltar() == null || entity.getAltar().getHalo().isEmpty()) return;
+		Vec3 toCamera = entityRenderDispatcher.camera.getPosition().subtract(entity.position().add(0, entity.getBbHeight(), 0));
+		Vec3 offset = toCamera.normalize().scale(0.5);
+
+		pose.pushPose();
+		pose.translate(offset.x, offset.y / 2 + 0.5, offset.z);
+		pose.scale(0.4f, 0.4f, 0.4f);
+		pose.mulPose(entityRenderDispatcher.cameraOrientation());
+		items.renderStatic(stack, ItemDisplayContext.NONE, light, OverlayTexture.NO_OVERLAY, pose, buffers, entity.level(), entity.getId());
+		pose.popPose();
 	}
 
 	@Override
-	public void doRender(@Nonnull EntityHaloInfusionItem entity, double x, double y, double z, float entityYaw, float partialTicks) {
-		super.doRender(entity, x, y, z, entityYaw, partialTicks);
-
-		if (entity.world == null || entity.getInfuserPos() == null) return;
-
-		TileEntity tile = entity.world.getTileEntity(entity.getInfuserPos());
-		if (!(tile instanceof TileHaloInfuser) || ((TileHaloInfuser) tile).getHalo().isEmpty()) {
-			return;
-		}
-
-		if (entity.getHaloInfusionItem().getStack().isEmpty()) return;
-
-		double depthRadius = 0.5;
-		EntityPlayer player = Minecraft.getMinecraft().player;
-		Vec3d playerSub = player.getPositionVector().add(0, player.eyeHeight, 0).subtract(entity.getPositionVector().add(0, entity.height, 0));
-		Vec3d restricted = playerSub.scale(depthRadius / playerSub.length());
-		restricted = new Vec3d(restricted.x, restricted.y / 2.0, restricted.z);
-
-		GlStateManager.pushMatrix();
-		GlStateManager.translate(x, y, z);
-		GlStateManager.translate(restricted.x, restricted.y + 0.5, restricted.z);
-		GlStateManager.scale(0.4, 0.4, 0.4);
-		GlStateManager.rotate(Minecraft.getMinecraft().player.rotationYaw * -1, 0, 1, 0);
-		GlStateManager.rotate(Minecraft.getMinecraft().player.rotationPitch, 1, 0, 0);
-		Minecraft.getMinecraft().getRenderItem().renderItem(entity.getHaloInfusionItem().getStack(), ItemCameraTransforms.TransformType.NONE);
-		GlStateManager.popMatrix();
-
-	}
-
-	@Nullable
-	@Override
-	protected ResourceLocation getEntityTexture(EntityHaloInfusionItem entity) {
-		return null;
+	public ResourceLocation getTextureLocation(EntityHaloInfusionItem entity) {
+		return InventoryMenu.BLOCK_ATLAS;
 	}
 }

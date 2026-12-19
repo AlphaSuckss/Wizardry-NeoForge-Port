@@ -2,19 +2,19 @@ package com.teamwizardry.wizardry.api.events;
 
 import com.teamwizardry.wizardry.api.spell.SpellData;
 import com.teamwizardry.wizardry.api.spell.SpellRing;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.eventhandler.Event;
+import net.minecraft.world.level.Level;
+import net.neoforged.bus.api.Event;
 
 /**
  * Created by Demoniaque.
  */
-public class SpellCastEvent extends Event {
+public class SpellCastEvent extends Event implements net.neoforged.bus.api.ICancellableEvent {
 
-	private final World world;
+	private final Level world;
 	private SpellRing spellRing;
 	private SpellData spellData;
 
-	public SpellCastEvent(World world, SpellRing spellRing, SpellData spellData) {
+	public SpellCastEvent(Level world, SpellRing spellRing, SpellData spellData) {
 		this.world = world;
 		this.spellRing = spellRing;
 		this.spellData = spellData;
@@ -37,7 +37,7 @@ public class SpellCastEvent extends Event {
 		this.spellData = spellData;
 	}
 
-	public World getWorld() {
+	public Level getWorld() {
 		return world;
 	}
 }

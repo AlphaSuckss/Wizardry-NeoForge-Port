@@ -1,0 +1,29 @@
+{
+	"display": {
+		"icon": {
+			"id": "wizardry:orb",
+			"components": {
+				"wizardry:variant": 1,
+				"wizardry:mana": {
+					"mana": 100.0
+				}
+			}
+		},
+		"title": {
+			"translate": "advancement.wizardry.manapool"
+		},
+		"description": {
+			"translate": "advancement.wizardry.manapool.desc",
+			"italic": true
+		},
+		"background": "wizardry:textures/blocks/wisdom_wood_planks.png"
+	},
+	"criteria": {
+		"manapool": {
+			"trigger": "minecraft:enter_block",
+			"conditions": {
+				"block": "wizardry:mana_fluid"
+			}
+		}
+	}
+}

@@ -1,0 +1,27 @@
+{
+	"display": {
+		"icon": {
+			"id": "wizardry:book"
+		},
+		"title": {
+			"translate": "advancement.wizardry.book"
+		},
+		"description": {
+			"translate": "advancement.wizardry.book.desc",
+			"italic": true
+		}
+	},
+	"parent": "wizardry:advancement_manapool",
+	"criteria": {
+		"craft_book": {
+			"trigger": "minecraft:inventory_changed",
+			"conditions": {
+				"items": [
+					{
+						"items": "wizardry:book"
+					}
+				]
+			}
+		}
+	}
+}

@@ -4,9 +4,20 @@
 	"item": "minecraft:bone",
 	"primary_color": "00FFFF",
 	"secondary_color": "00FFFF",
-	"mana": { "min": 100 },
-	"burnout": { "min": 50 },
-	"potency": { "min": 3, "max": 20 },
-	"tags": [ "life" ],
-	"hidden_tags": [ "normal" ]
+	"mana": {
+		"min": 100
+	},
+	"burnout": {
+		"min": 50
+	},
+	"potency": {
+		"min": 3,
+		"max": 20
+	},
+	"tags": [
+		"life"
+	],
+	"hidden_tags": [
+		"normal"
+	]
 }

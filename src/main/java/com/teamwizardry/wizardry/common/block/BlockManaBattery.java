@@ -1,71 +1,39 @@
 package com.teamwizardry.wizardry.common.block;
 
-import com.teamwizardry.librarianlib.features.base.block.tile.BlockModContainer;
 import com.teamwizardry.wizardry.api.block.IStructure;
 import com.teamwizardry.wizardry.api.structure.WizardryStructure;
 import com.teamwizardry.wizardry.common.tile.TileManaBattery;
 import com.teamwizardry.wizardry.init.ModStructures;
-import net.minecraft.block.SoundType;
-import net.minecraft.block.material.Material;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.BlockRenderLayer;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumHand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.IBlockAccess;
-import net.minecraft.world.World;
-
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
+import com.teamwizardry.wizardry.lib.features.base.block.tile.BlockModContainer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.common.property.Properties;
 
 public class BlockManaBattery extends BlockModContainer implements IStructure {
-
-	public BlockManaBattery() {
-		super("mana_battery", Material.GLASS);
-		setSoundType(SoundType.GLASS);
-		getItemForm().setMaxStackSize(1);
-	}
-
-	@Nullable
-	@Override
-	public TileEntity createTileEntity(World world, IBlockState iBlockState) {
-		return new TileManaBattery();
+	public BlockManaBattery(Properties properties) {
+		super(properties);
 	}
 
 	@Override
-	public boolean onBlockActivated(World worldIn, BlockPos pos, IBlockState state, EntityPlayer playerIn, EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
-		if (playerIn.isCreative() && playerIn.isSneaking()) {
-			buildStructure(worldIn, pos);
-		} else {
-			TileManaBattery tile = (TileManaBattery) worldIn.getTileEntity(pos);
-			if (tile == null) return false;
+	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+		return new TileManaBattery(pos, state);
+	}
 
+	@Override
+	protected InteractionResult useWithoutItem(BlockState state, Level world, BlockPos pos, Player player, BlockHitResult hit) {
+		if (world.isClientSide) return InteractionResult.SUCCESS;
+		if (player.isCreative() && player.isShiftKeyDown()) {
+			buildStructure(world, pos);
+		} else if (world.getBlockEntity(pos) instanceof TileManaBattery tile) {
 			tile.revealStructure = !tile.revealStructure;
 			tile.markDirty();
 		}
-		return true;
-	}
-
-	@Override
-	public int getLightValue(@Nonnull IBlockState state, IBlockAccess world, @Nonnull BlockPos pos) {
-		return 15;
-	}
-
-	@Override
-	public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
-		return layer == BlockRenderLayer.TRANSLUCENT;
-	}
-
-	@Override
-	public boolean isFullCube(IBlockState state) {
-		return false;
-	}
-
-	@Override
-	public boolean isOpaqueCube(IBlockState blockState) {
-		return false;
+		return InteractionResult.SUCCESS;
 	}
 
 	@Override

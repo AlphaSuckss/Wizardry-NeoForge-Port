@@ -1,7 +1,7 @@
 {
-  "parent": "item/handheld",
-  "textures": {
-    "layer0": "wizardry:items/magic_wand",
-    "layer1": "wizardry:items/magic_wand_overlay"
-  }
+	"parent": "item/handheld",
+	"textures": {
+		"layer0": "wizardry:items/magic_wand",
+		"layer1": "wizardry:items/magic_wand_overlay"
+	}
 }

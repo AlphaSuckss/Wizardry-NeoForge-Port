@@ -1,0 +1,18 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		" A ",
+		"A A",
+		" A "
+	],
+	"key": {
+		"A": {
+			"tag": "c:glass_panes"
+		}
+	},
+	"result": {
+		"id": "wizardry:orb",
+		"count": 4
+	}
+}

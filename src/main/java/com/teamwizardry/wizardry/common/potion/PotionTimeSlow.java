@@ -1,238 +1,118 @@
 package com.teamwizardry.wizardry.common.potion;
 
-import com.teamwizardry.librarianlib.features.forgeevents.EntityUpdateEvent;
 import com.teamwizardry.wizardry.Wizardry;
-import com.teamwizardry.wizardry.api.events.EntityMoveEvent;
 import com.teamwizardry.wizardry.api.events.SpellCastEvent;
-import com.teamwizardry.wizardry.api.spell.SpellData;
 import com.teamwizardry.wizardry.init.ModPotions;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityCreature;
-import net.minecraft.entity.EntityLiving;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.ai.attributes.AbstractAttributeMap;
-import net.minecraft.entity.boss.EntityDragon;
-import net.minecraft.entity.boss.dragon.phase.IPhase;
-import net.minecraft.entity.boss.dragon.phase.PhaseList;
-import net.minecraft.entity.monster.EntityCreeper;
-import net.minecraft.potion.PotionEffect;
-import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
-import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.event.entity.living.LivingFallEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.Event;
-import net.minecraftforge.fml.common.eventhandler.EventPriority;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.PlayerEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
-import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
-/**
- * Created by Demoniaque.
- */
-@Mod.EventBusSubscriber(modid = Wizardry.MODID)
+/** Slows everything an entity does. At level 20 it is frozen. */
+@EventBusSubscriber(modid = Wizardry.MODID)
 public class PotionTimeSlow extends PotionBase {
-
 	public PotionTimeSlow() {
-		super("time_slow", false, 0xE8CA0D);
+		super(MobEffectCategory.BENEFICIAL, 0xE8CA0D);
 	}
 
 	@Override
-	public void applyAttributesModifiersToEntity(EntityLivingBase entityLivingBaseIn, @Nonnull AbstractAttributeMap attributeMapIn, int amplifier) {
-		super.applyAttributesModifiersToEntity(entityLivingBaseIn, attributeMapIn, amplifier);
-
-		if (timeScale(entityLivingBaseIn) == 0 && entityLivingBaseIn instanceof EntityCreature) {
-			((EntityLiving) entityLivingBaseIn).setNoAI(true);
-
-			if(entityLivingBaseIn instanceof EntityCreeper) {
-				((EntityCreeper)entityLivingBaseIn).setCreeperState(-1);
-			}
-		}
-
-		entityLivingBaseIn.world.playSound(null, entityLivingBaseIn.getPosition(), ModSounds.SLOW_MOTION_IN, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1);
+	public void onEffectStarted(LivingEntity entity, int amplifier) {
+		if (amplifier >= 19 && entity instanceof Creeper creeper) creeper.setSwellDir(-1);
+		entity.level().playSound(null, entity.blockPosition(), ModSounds.SLOW_MOTION_IN, SoundSource.NEUTRAL, 1, 1);
 	}
 
 	@Override
-	public void removeAttributesModifiersFromEntity(EntityLivingBase entityLivingBaseIn, @Nonnull AbstractAttributeMap attributeMapIn, int amplifier) {
-		super.removeAttributesModifiersFromEntity(entityLivingBaseIn, attributeMapIn, amplifier);
-		if (timeScale(entityLivingBaseIn) == 0 && entityLivingBaseIn instanceof EntityCreature) {
-			((EntityLiving) entityLivingBaseIn).setNoAI(false);
-		}
-
-		entityLivingBaseIn.world.playSound(null, entityLivingBaseIn.getPosition(), ModSounds.SLOW_MOTION_OUT, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1);
+	public void onEnd(LivingEntity entity, int amplifier) {
+		entity.level().playSound(null, entity.blockPosition(), ModSounds.SLOW_MOTION_OUT, SoundSource.NEUTRAL, 1, 1);
 	}
 
-	public static float timeScale(Entity entity) {
-		// TODO: 10/6/18 make this apply to more than just the potion?
+	/** @return how fast time runs for the entity: 0 is frozen, -1 is not affected */
+	public static float timeScale(@Nullable Entity entity) {
+		MobEffectInstance effect = entity instanceof LivingEntity living ? living.getEffect(ModPotions.TIME_SLOW) : null;
+		if (effect == null) return -1;
+		return effect.getAmplifier() >= 19 ? 0 : 1 / (effect.getAmplifier() + 1.5f);
+	}
 
-		if (entity instanceof EntityLivingBase) {
-			PotionEffect effect = ModPotions.TIME_SLOW.getEffect((EntityLivingBase) entity);
-			if (effect != null)
-				if(effect.getAmplifier() >= 19) return 0f;  // if 20 (or over for some reason) just return 0
-				else return 1f / (effect.getAmplifier() + 1.5f);
-		}
-
-		return -1f;
+	private static boolean isFrozen(@Nullable Entity entity) {
+		return timeScale(entity) == 0;
 	}
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
 	public static void fall(LivingFallEvent event) {
 		float scale = timeScale(event.getEntity());
-
-		if (scale >= 0)
-			event.setDistance(event.getDistance() * scale);
+		if (scale >= 0) event.setDistance(event.getDistance() * scale);
 	}
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
-	public static void entityPreUpdate(EntityUpdateEvent event) {
-		Entity entity = event.getEntity();
-		float scale = timeScale(entity);
-
-		if (!entity.hasNoGravity() && scale > 0) {
-			double gravity = entity instanceof EntityLivingBase ? -0.08 : -0.04;
-
-			entity.motionY -= gravity * (1 - scale);
-		}
-	}
-	
-	@SubscribeEvent(priority = EventPriority.HIGHEST)
-	public static void entityMove(EntityMoveEvent event) {
-		float scale = timeScale(event.entity);
-
-		if (scale >= 0) {
-			event.x *= scale;
-			event.y *= scale;
-			event.z *= scale;
-		}
+	public static void onItemPickup(ItemEntityPickupEvent.Pre event) {
+		if (isFrozen(event.getPlayer())) event.setCanPickup(TriState.FALSE);
 	}
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
-	public void onEntityItemPickup(PlayerEvent.ItemPickupEvent e) {
-		if(timeScale(e.player) == 0) {
-			e.setCanceled(true);
-		}
-	}
-
-	@SubscribeEvent(priority = EventPriority.HIGHEST)
-	public void onEntityJump(LivingEvent.LivingJumpEvent event) {
-		stopEvent(event);
+	public static void onJump(LivingEvent.LivingJumpEvent event) {
+		if (isFrozen(event.getEntity())) event.getEntity().setDeltaMovement(Vec3.ZERO);
 	}
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
 	public static void onItemUse(LivingEntityUseItemEvent.Start event) {
-		stopEvent(event);
+		if (isFrozen(event.getEntity())) event.setCanceled(true);
 	}
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
-	public static void onItemTickUse(LivingEntityUseItemEvent.Tick.Start event) {
-		stopEvent(event);
+	public static void onAttack(AttackEntityEvent event) {
+		if (isFrozen(event.getEntity())) event.setCanceled(true);
 	}
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
-	public static void onAttack(PlayerInteractEvent.LeftClickEmpty e) {
-		if(timeScale(e.getEntityPlayer()) == 0) {
-			e.setResult(Event.Result.DENY);
-		}
+	public static void onSpell(SpellCastEvent event) {
+		if (isFrozen(event.getSpellData().getCaster(event.getWorld()))) event.setCanceled(true);
 	}
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
-	public static void onSpell(SpellCastEvent e) {
-		if(timeScale(e.getSpellData().getCaster(e.getWorld())) == 0) {
-			e.setSpellData(new SpellData());
-		}
-	}
-
-	@SubscribeEvent(priority = EventPriority.HIGHEST)
-	public void onTick(LivingEvent.LivingUpdateEvent event) {
-		EntityLivingBase e = event.getEntityLiving();
-		if(e.isPotionActive(ModPotions.TIME_SLOW) && timeScale(e) == 0) {
-			boolean shouldFreeze = true;
-			if(e.isDead || e.getHealth() <= 0) {
-				shouldFreeze = false;
-			}
-			if(e instanceof EntityDragon && ((EntityDragon) e).getPhaseManager().getCurrentPhase().getType() == PhaseList.DYING) {
-				shouldFreeze = false;
-			}
-			if(shouldFreeze) {
-				handleImportantEntityTicks(e);
-				event.setCanceled(true);
-			}
-		}
-	}
-
-	private static void handleImportantEntityTicks(EntityLivingBase e) {
-		if (e.hurtTime > 0) {
-			e.hurtTime--;
-		}
-		if (e.hurtResistantTime > 0) {
-			e.hurtResistantTime--;
-		}
-
-		e.prevLimbSwingAmount = e.limbSwingAmount;
-		e.prevRenderYawOffset = e.renderYawOffset;
-		e.prevRotationPitch = e.rotationPitch;
-		e.prevRotationYaw = e.rotationYaw;
-		e.prevRotationYawHead = e.rotationYawHead;
-		e.prevSwingProgress = e.swingProgress;
-		e.prevDistanceWalkedModified = e.distanceWalkedModified;
-		e.prevCameraPitch = e.cameraPitch;
-
-		if(e.isPotionActive(ModPotions.TIME_SLOW) && timeScale(e) == 0) {
-			PotionEffect pe = e.getActivePotionEffect(ModPotions.TIME_SLOW);
-			if (!pe.onUpdate(e)) {
-				if (!e.world.isRemote) {
-					e.removePotionEffect(ModPotions.TIME_SLOW);
-				}
-			}
-		}
-
-		if(e instanceof EntityDragon) {
-			IPhase phase = ((EntityDragon) e).getPhaseManager().getCurrentPhase();
-			if(phase.getType() != PhaseList.HOLDING_PATTERN && phase.getType() != PhaseList.DYING) {
-				((EntityDragon) e).getPhaseManager().setPhase(PhaseList.HOLDING_PATTERN);
-			}
-		}
-	}
-
-//
-//	@SubscribeEvent(priority = EventPriority.HIGHEST)
-//	public static void onAttack(PlayerInteractEvent.LeftClickBlock e) {
-//		if(timeScale(e.getEntityPlayer()) == 0) {
-//			e.setResult(Event.Result.DENY);
-//		}
-//	}
-////
-//	@SubscribeEvent
-//	public static void onRC(PlayerInteractEvent.RightClickItem e) {
-//		if(timeScale(e.getEntityPlayer()) == 0) {
-//			e.setResult(Event.Result.DENY);
-//		}
-//	}
-//
-//	@SubscribeEvent(priority = EventPriority.HIGHEST)
-//	public static void onRC(PlayerInteractEvent.RightClickEmpty e) {
-//		if(timeScale(e.getEntityPlayer()) == 0) {
-//			e.setCanceled(true);
-//		}
-//	}
-//
-//	@SubscribeEvent(priority = EventPriority.HIGHEST)
-//	public static void onRC(PlayerInteractEvent.RightClickBlock e) {
-//		if(timeScale(e.getEntityPlayer()) == 0) {
-//			e.setCanceled(true);
-//		}
-//	}
-
-	private static void stopEvent(LivingEvent event) {
-		PotionEffect effect = ModPotions.TIME_SLOW.getEffect(event.getEntityLiving());
-		if (effect == null)
+	public static void onTick(EntityTickEvent.Pre event) {
+		Entity entity = event.getEntity();
+		float scale = timeScale(entity);
+		if (scale < 0) return;
+		LivingEntity living = (LivingEntity) entity;
+		if (scale > 0) {
+			if (!living.isNoGravity()) living.setDeltaMovement(living.getDeltaMovement().add(0, living.getGravity() * (1 - scale), 0));
 			return;
-		if (timeScale(event.getEntity()) == 0) {
-			event.setCanceled(true);
-			event.setResult(Event.Result.DENY);
 		}
+		// Players keep ticking, or their connection would break. Their moves are stopped by the events above.
+		if (living instanceof Player || living.isDeadOrDying() || living instanceof EnderDragon dragon && dragon.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.DYING) return;
+		event.setCanceled(true);
+		freezeTick(living);
+	}
+
+	private static void freezeTick(LivingEntity entity) {
+		if (entity.hurtTime > 0) entity.hurtTime--;
+		if (entity.invulnerableTime > 0) entity.invulnerableTime--;
+		entity.setOldPosAndRot();
+		entity.yBodyRotO = entity.yBodyRot;
+		entity.yHeadRotO = entity.yHeadRot;
+		entity.oAttackAnim = entity.attackAnim;
+		MobEffectInstance effect = entity.getEffect(ModPotions.TIME_SLOW);
+		if (effect != null && !effect.tick(entity, () -> {
+		}) && !entity.level().isClientSide) entity.removeEffect(ModPotions.TIME_SLOW);
+		if (entity instanceof EnderDragon dragon && dragon.getPhaseManager().getCurrentPhase().getPhase() != EnderDragonPhase.HOLDING_PATTERN) dragon.getPhaseManager().setPhase(EnderDragonPhase.HOLDING_PATTERN);
 	}
 }

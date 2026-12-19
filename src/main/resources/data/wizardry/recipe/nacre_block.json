@@ -1,0 +1,21 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		"GGG",
+		"GNG",
+		"GGG"
+	],
+	"key": {
+		"G": {
+			"tag": "c:nuggets/gold"
+		},
+		"N": {
+			"item": "wizardry:nacre_fluid_bucket"
+		}
+	},
+	"result": {
+		"id": "wizardry:nacre_block",
+		"count": 1
+	}
+}

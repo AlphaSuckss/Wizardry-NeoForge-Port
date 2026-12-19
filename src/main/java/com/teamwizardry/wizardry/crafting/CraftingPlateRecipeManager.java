@@ -1,13 +1,14 @@
 package com.teamwizardry.wizardry.crafting;
 
+import java.util.LinkedHashSet;
 import com.teamwizardry.wizardry.api.block.ICraftingPlateRecipe;
 import com.teamwizardry.wizardry.api.capability.player.mana.IManaCapability;
 import com.teamwizardry.wizardry.crafting.craftingplaterecipes.FairyJarRecipe;
 import com.teamwizardry.wizardry.crafting.craftingplaterecipes.PearlInfusionRecipe;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.items.ItemStackHandler;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 import javax.annotation.Nullable;
 import java.util.HashSet;
@@ -16,7 +17,7 @@ import java.util.function.Function;
 
 public final class CraftingPlateRecipeManager {
 
-	private static final Set<ICraftingPlateRecipe> recipes = new HashSet<>();
+	private static final Set<ICraftingPlateRecipe> recipes = new LinkedHashSet<>();
 
 	static {
 		addRecipe(new PearlInfusionRecipe());
@@ -37,9 +38,9 @@ public final class CraftingPlateRecipeManager {
 	}
 
 	@Nullable
-	public static ICraftingPlateRecipe getRecipe(World world, BlockPos pos, ItemStack stack) {
+	public static ICraftingPlateRecipe getRecipe(Level world, BlockPos pos, ItemStack stack) {
 		for (ICraftingPlateRecipe recipe : recipes) {
-			if (recipe.doesRecipeExistForItem(stack) || recipe.doesRecipeExistInWorld(world, pos)) {
+			if (recipe.doesRecipeExistForItem(stack) || stack.isEmpty() && recipe.doesRecipeExistInWorld(world, pos)) {
 				return recipe;
 			}
 		}
@@ -59,20 +60,20 @@ public final class CraftingPlateRecipeManager {
 		return false;
 	}
 
-	public static boolean doesRecipeExist(World world, BlockPos pos, ItemStack stack) {
+	public static boolean doesRecipeExist(Level world, BlockPos pos, ItemStack stack) {
 		for (ICraftingPlateRecipe recipe : recipes) {
-			if (recipe.doesRecipeExistInWorld(world, pos) || recipe.doesRecipeExistForItem(stack)) {
+			if (recipe.doesRecipeExistForItem(stack) || stack.isEmpty() && recipe.doesRecipeExistInWorld(world, pos)) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	public static boolean tick(World world, BlockPos pos, ItemStack input, ItemStackHandler inventoryHandler, Function<IManaCapability, Double> consumeMana) {
+	public static boolean tick(Level world, BlockPos pos, ItemStack input, ItemStackHandler inventoryHandler, Function<IManaCapability, Double> consumeMana) {
 		ICraftingPlateRecipe recipe = null;
 
 		for (ICraftingPlateRecipe search : recipes) {
-			if (search.doesRecipeExistInWorld(world, pos) || search.doesRecipeExistForItem(input)) {
+			if (search.doesRecipeExistForItem(input) || input.isEmpty() && search.doesRecipeExistInWorld(world, pos)) {
 				recipe = search;
 				break;
 			}
@@ -81,9 +82,8 @@ public final class CraftingPlateRecipeManager {
 
 		if (!recipe.isDone(world, pos, input)) {
 			recipe.tick(world, pos, input, inventoryHandler, consumeMana);
-		} else {
-			recipe.complete(world, pos, input, inventoryHandler);
-			return true;
+		} else if (!world.isClientSide) {
+			return recipe.complete(world, pos, input, inventoryHandler);
 		}
 		return false;
 	}

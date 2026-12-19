@@ -5,13 +5,12 @@ import com.teamwizardry.wizardry.api.spell.SpellRing;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRange;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry.Attribute;
 import com.teamwizardry.wizardry.api.util.DefaultHashMap;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.Level;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
 import java.awt.*;
 
 public class ModuleInstanceEffect extends ModuleInstance {
@@ -22,7 +21,6 @@ public class ModuleInstanceEffect extends ModuleInstance {
 		moduleClass.initEffect(this);
 	}
 	
-	@Nonnull
 	@Override
 	public ModuleType getModuleType() {
 		return ModuleType.EFFECT;
@@ -48,7 +46,7 @@ public class ModuleInstanceEffect extends ModuleInstance {
 	 * Only return false if the spellData cannot be taxed from mana. Return true otherwise.
 	 */
 	@Override
-	public boolean run(@Nonnull World world, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	public boolean run(Level world, SpellData spell, SpellRing spellRing) {
 		return ((IModuleEffect) moduleClass).run(world, this, spell, spellRing);
 	}
 	
@@ -57,9 +55,8 @@ public class ModuleInstanceEffect extends ModuleInstance {
 	 * player's hand.
 	 */
 	@Override
-	@Nonnull
-	@SideOnly(Side.CLIENT)
-	public SpellData renderVisualization(@Nonnull World world, @Nonnull SpellData data, @Nonnull SpellRing ring, float partialTicks) {
+	@OnlyIn(Dist.CLIENT)
+	public SpellData renderVisualization(Level world, SpellData data, SpellRing ring, float partialTicks) {
 		return ((IModuleEffect) moduleClass).renderVisualization(world, this, data, ring, partialTicks);
 	}
 	
@@ -67,8 +64,8 @@ public class ModuleInstanceEffect extends ModuleInstance {
 	 * This method runs client side when the spellData runs. Spawn particles here.
 	 */
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(@Nonnull World world, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, SpellData spell, SpellRing spellRing) {
 		((IModuleEffect) moduleClass).renderSpell(world, this, spell, spellRing);
 	}
 }

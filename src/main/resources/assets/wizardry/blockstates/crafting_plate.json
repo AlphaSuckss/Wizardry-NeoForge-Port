@@ -1,7 +1,7 @@
 {
-  "variants": {
-    "normal": {
-      "model": "wizardry:crafting_plate"
-    }
-  }
+	"variants": {
+		"": {
+			"model": "wizardry:block/crafting_plate"
+		}
+	}
 }

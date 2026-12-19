@@ -1,0 +1,10 @@
+{
+	"explode": true,
+	"input": {
+		"item": "minecraft:book"
+	},
+	"output": {
+		"id": "wizardry:book",
+		"count": 1
+	}
+}

@@ -3,9 +3,9 @@ package com.teamwizardry.wizardry.common.core.fairytasks;
 import com.teamwizardry.wizardry.api.StateGraph;
 import com.teamwizardry.wizardry.api.entity.fairy.fairytasks.FairyTask;
 import com.teamwizardry.wizardry.common.entity.EntityFairy;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 
@@ -18,7 +18,7 @@ public class FairyTaskMove extends FairyTask {
 						if (fairy.isMoving()) return false;
 						if (fairy.targetPos == null) return false;
 
-						fairy.moveTo(fairy.targetPos);
+						fairy.flyTo(fairy.targetPos);
 
 						return true;
 					})
@@ -38,7 +38,7 @@ public class FairyTaskMove extends FairyTask {
 						if (fairy.isMoving()) return false;
 						if (fairy.originPos == null) return false;
 
-						fairy.moveTo(fairy.originPos);
+						fairy.flyTo(fairy.originPos);
 
 						return true;
 					})
@@ -49,9 +49,9 @@ public class FairyTaskMove extends FairyTask {
 			.runWhile(fairy -> true, entityFairyBuilder -> entityFairyBuilder.run(fairy -> {
 				EntityFairy attached = getChainedFairy(fairy);
 				if (attached != null && attached.fairyTaskController.getTask().getPriority() < fairy.fairyTaskController.getTask().getPriority()) {
-					Vec3d look = fairy.getLookVec();
-					Vec3d targetPos = fairy.getPositionVector().add(look);
-					attached.setPositionAndUpdate(targetPos.x, targetPos.y, targetPos.z);
+					Vec3 look = fairy.getLookAngle();
+					Vec3 targetPos = fairy.position().add(look);
+					attached.teleportTo(targetPos.x, targetPos.y, targetPos.z);
 				}
 				return true;
 			}))
@@ -83,7 +83,7 @@ public class FairyTaskMove extends FairyTask {
 	}
 
 	@Override
-	public void onConfigure(EntityFairy fairy, @Nullable BlockPos targetBlock, @Nullable Entity targetEntity, Vec3d lookVec) {
+	public void onConfigure(EntityFairy fairy, @Nullable BlockPos targetBlock, @Nullable Entity targetEntity, Vec3 lookVec) {
 
 	}
 }

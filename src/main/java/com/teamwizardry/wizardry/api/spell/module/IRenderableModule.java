@@ -2,9 +2,8 @@ package com.teamwizardry.wizardry.api.spell.module;
 
 import com.teamwizardry.wizardry.api.spell.SpellData;
 import com.teamwizardry.wizardry.api.spell.SpellRing;
-import net.minecraft.world.World;
+import net.minecraft.world.level.Level;
 
-import javax.annotation.Nonnull;
 
 /**
  * Interface for module features related to rendering. <br />
@@ -20,14 +19,14 @@ public interface IRenderableModule<InstanceType extends ModuleInstance> {
 	 * Will render whatever GL code is specified here while the spell is being held by the
 	 * player's hand.
 	 */
-	default SpellData renderVisualization(@Nonnull World world, InstanceType instance, @Nonnull SpellData data, @Nonnull SpellRing ring, float partialTicks) {
+	default SpellData renderVisualization(Level world, InstanceType instance, SpellData data, SpellRing ring, float partialTicks) {
 		return instance.standardRenderVisualization(data, ring, partialTicks);
 	}
 
 	/**
 	 * This method runs client side when the spellData runs. Spawn particles here.
 	 */
-	default void renderSpell(World world, InstanceType instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	default void renderSpell(Level world, InstanceType instance, SpellData spell, SpellRing spellRing) {
 		
 	}
 	

@@ -1,66 +1,60 @@
 package com.teamwizardry.wizardry.common.tile;
 
-import com.teamwizardry.librarianlib.features.autoregister.TileRegister;
-import com.teamwizardry.librarianlib.features.base.block.tile.module.ModuleInventory;
-import com.teamwizardry.librarianlib.features.saving.Module;
-import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.block.TileManaNode;
 import com.teamwizardry.wizardry.api.capability.player.mana.IManaCapability;
 import com.teamwizardry.wizardry.api.capability.player.mana.ManaCapabilityProvider;
 import com.teamwizardry.wizardry.api.item.ICooldownSpellCaster;
 import com.teamwizardry.wizardry.api.item.IManaCell;
 import com.teamwizardry.wizardry.init.ModItems;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.Vec3d;
-import net.minecraftforge.items.ItemStackHandler;
+import com.teamwizardry.wizardry.init.ModTiles;
+import com.teamwizardry.wizardry.lib.features.base.block.tile.module.ModuleInventory;
+import com.teamwizardry.wizardry.lib.features.saving.Module;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
-/**
- * Created by Demoniaque on 5/7/2016.
- */
-@TileRegister(Wizardry.MODID + ":pedestal")
 public class TileOrbHolder extends TileManaNode implements ICooldownSpellCaster {
-
 	@Module
-	public ModuleInventory inventory = new ModuleInventory(new ItemStackHandler() {
+	public final ModuleInventory inventory = new ModuleInventory(new ItemStackHandler() {
 		@Override
-		protected int getStackLimit(int slot, @Nonnull ItemStack stack) {
-			if (stack.getItem() instanceof IManaCell) {
-				//Max number of orbs the orb holder can hold
-				return 1;
-			} else {
-				return 0;
-			}
+		public int getSlotLimit(int slot) {
+			return 1;
+		}
+
+		@Override
+		public boolean isItemValid(int slot, ItemStack stack) {
+			return stack.getItem() instanceof IManaCell;
+		}
+
+		@Override
+		protected void onContentsChanged(int slot) {
+			markDirty();
 		}
 	});
 
-	public TileOrbHolder() {
-		super(300, 300);
+	public TileOrbHolder(BlockPos pos, BlockState state) {
+		super(ModTiles.ORB_HOLDER, pos, state, 300, 300);
 	}
 
 	@Nullable
 	@Override
 	public IManaCapability getWizardryCap() {
-		if (containsCell()) {
-			return ManaCapabilityProvider.getCap(getItemStack());
-		}
-		return null;
+		return containsCell() ? ManaCapabilityProvider.getCap(getItemStack()) : null;
 	}
 
-	@Nonnull
 	@Override
-	public Vec3d getOffset() {
-		return new Vec3d(0, 0.5, 0);
+	public Vec3 getOffset() {
+		return new Vec3(0, 0.5, 0);
 	}
 
 	@Override
 	public void update() {
 		super.update();
-		if (containsCell()) {
-			ModItems.ORB.onUpdate(getItemStack(), getWorld(), null, 0, true);
-		}
+		if (containsCell()) ModItems.ORB.onUpdate(getItemStack(), level, null, 0, true);
 	}
 
 	public boolean containsCell() {

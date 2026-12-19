@@ -1,81 +1,99 @@
 package com.teamwizardry.wizardry.init;
 
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import com.teamwizardry.wizardry.Wizardry;
-import com.teamwizardry.wizardry.api.capability.player.mana.DefaultManaCapability;
+import com.teamwizardry.wizardry.api.block.TileManaNode;
+import com.teamwizardry.wizardry.api.capability.player.mana.CustomManaCapability;
 import com.teamwizardry.wizardry.api.capability.player.mana.IManaCapability;
 import com.teamwizardry.wizardry.api.capability.player.mana.ManaCapabilityProvider;
-import com.teamwizardry.wizardry.api.capability.player.mana.ManaCapabilityStorage;
 import com.teamwizardry.wizardry.api.capability.player.miscdata.DefaultMiscCapability;
 import com.teamwizardry.wizardry.api.capability.player.miscdata.IMiscCapability;
-import com.teamwizardry.wizardry.api.capability.player.miscdata.MiscCapabilityProvider;
-import com.teamwizardry.wizardry.api.capability.player.miscdata.MiscCapabilityStorage;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.common.capabilities.CapabilityManager;
-import net.minecraftforge.event.AttachCapabilitiesEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.PlayerEvent;
+import com.teamwizardry.wizardry.api.capability.world.StandardWizardryWorld;
+import com.teamwizardry.wizardry.api.capability.world.WizardryWorld;
+import com.teamwizardry.wizardry.lib.features.saving.NBTSerializable;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.attachment.IAttachmentSerializer;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.RegisterEvent;
 
-/**
- * Created by Demoniaque on 8/18/2016.
- */
-@Mod.EventBusSubscriber(modid = Wizardry.MODID)
-public class ModCapabilities {
+import java.util.List;
+import java.util.function.Function;
 
-	public static void preInit() {
-		CapabilityManager.INSTANCE.register(IManaCapability.class, new ManaCapabilityStorage(), DefaultManaCapability::new);
-		CapabilityManager.INSTANCE.register(IMiscCapability.class, new MiscCapabilityStorage(), DefaultMiscCapability::new);
+/** Data stored on players and worlds. */
+@EventBusSubscriber(modid = Wizardry.MODID)
+public final class ModCapabilities {
+	public static final AttachmentType<IManaCapability> MANA = create(holder -> new CustomManaCapability());
+	public static final AttachmentType<IMiscCapability> MISC = create(holder -> new DefaultMiscCapability());
+	public static final AttachmentType<WizardryWorld> WORLD = create(holder -> new StandardWizardryWorld((Level) holder));
+
+	private ModCapabilities() {
+	}
+
+	private static <T extends NBTSerializable<CompoundTag>> AttachmentType<T> create(Function<IAttachmentHolder, T> factory) {
+		return AttachmentType.builder(factory).serialize(new IAttachmentSerializer<CompoundTag, T>() {
+			@Override
+			public T read(IAttachmentHolder holder, CompoundTag tag, HolderLookup.Provider provider) {
+				T value = factory.apply(holder);
+				value.deserializeNBT(tag);
+				return value;
+			}
+
+			@Override
+			public CompoundTag write(T value, HolderLookup.Provider provider) {
+				return value.serializeNBT();
+			}
+		}).build();
+	}
+
+	public static void register(RegisterEvent event) {
+		event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, helper -> {
+			helper.register(Wizardry.location("mana"), MANA);
+			helper.register(Wizardry.location("misc"), MISC);
+			helper.register(Wizardry.location("world"), WORLD);
+		});
+	}
+
+	public static void registerBlocks(RegisterCapabilitiesEvent event) {
+		for (BlockEntityType<? extends TileManaNode> type : List.of(ModTiles.CRAFTING_PLATE, ModTiles.MANA_BATTERY, ModTiles.ORB_HOLDER))
+			event.registerBlockEntity(ManaCapabilityProvider.BLOCK, type, (tile, side) -> tile.getWizardryCap());
+		event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModTiles.CRAFTING_PLATE, (tile, side) -> tile.automation);
+		event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModTiles.ORB_HOLDER, (tile, side) -> tile.inventory.getHandler());
 	}
 
 	@SubscribeEvent
-	public static void attachEntity(AttachCapabilitiesEvent<Entity> e) {
-		if (e.getObject() instanceof EntityPlayer) {
-			ManaCapabilityProvider manaCap = new ManaCapabilityProvider(new DefaultManaCapability());
-			e.addCapability(new ResourceLocation(Wizardry.MODID, "capability_mana"), manaCap);
+	public static void onTick(PlayerTickEvent.Post event) {
+		if (!event.getEntity().level().isClientSide && event.getEntity().getExistingDataOrNull(MANA) instanceof CustomManaCapability mana) mana.flush(event.getEntity());
+	}
 
-			MiscCapabilityProvider miscCap = new MiscCapabilityProvider(new DefaultMiscCapability());
-			e.addCapability(new ResourceLocation(Wizardry.MODID, "capability_misc"), miscCap);
-		}
+	private static void sync(Player player) {
+		if (player.level().isClientSide) return;
+		player.getData(MANA).dataChanged(player);
+		player.getData(MISC).dataChanged(player);
 	}
 
 	@SubscribeEvent
 	public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-		if (event.player.world.isRemote) return;
-
-		IManaCapability manaCap = ManaCapabilityProvider.getCap(event.player);
-		if (manaCap != null)
-			manaCap.dataChanged(event.player);
-
-		IMiscCapability miscCap = MiscCapabilityProvider.getCap(event.player);
-		if (miscCap != null)
-			miscCap.dataChanged(event.player);
+		sync(event.getEntity());
 	}
 
 	@SubscribeEvent
 	public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
-		if (event.player.world.isRemote) return;
-
-		IManaCapability manaCap = ManaCapabilityProvider.getCap(event.player);
-		if (manaCap != null)
-			manaCap.dataChanged(event.player);
-
-		IMiscCapability miscCap = MiscCapabilityProvider.getCap(event.player);
-		if (miscCap != null)
-			miscCap.dataChanged(event.player);
+		sync(event.getEntity());
 	}
 
 	@SubscribeEvent
 	public static void onDimChange(PlayerEvent.PlayerChangedDimensionEvent event) {
-		if (event.player.world.isRemote) return;
-
-		IManaCapability manaCap = ManaCapabilityProvider.getCap(event.player);
-		if (manaCap != null)
-			manaCap.dataChanged(event.player);
-
-		IMiscCapability miscCap = MiscCapabilityProvider.getCap(event.player);
-		if (miscCap != null)
-			miscCap.dataChanged(event.player);
+		sync(event.getEntity());
 	}
 }

@@ -1,19 +1,18 @@
 package com.teamwizardry.wizardry.common.network.pearlswapping;
 
-import com.teamwizardry.librarianlib.features.autoregister.PacketRegister;
-import com.teamwizardry.librarianlib.features.network.PacketBase;
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
-import com.teamwizardry.librarianlib.features.saving.Save;
+import com.teamwizardry.wizardry.api.spell.SpellUtils;
 import com.teamwizardry.wizardry.api.item.BaublesSupport;
 import com.teamwizardry.wizardry.api.item.pearlswapping.IPearlStorageHolder;
 import com.teamwizardry.wizardry.api.item.pearlswapping.IPearlSwappable;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.ItemStack;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-import net.minecraftforge.fml.relauncher.Side;
-import org.jetbrains.annotations.NotNull;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import com.teamwizardry.wizardry.lib.features.network.MessageContext;
+import com.teamwizardry.wizardry.lib.features.network.PacketBase;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
+import com.teamwizardry.wizardry.lib.features.saving.Save;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.api.distmarker.Dist;
 
-@PacketRegister(Side.SERVER)
 public class PacketSwapPearl extends PacketBase {
 
 	@Save
@@ -27,20 +26,25 @@ public class PacketSwapPearl extends PacketBase {
 	}
 
 	@Override
-	public void handle(@NotNull MessageContext ctx) {
-		EntityPlayerMP player = ctx.getServerHandler().player;
+	public void handle(MessageContext ctx) {
+		ServerPlayer player = ctx.getServerHandler().player();
 
-		ItemStack swappable = player.getHeldItemMainhand();
+		ItemStack swappable = player.getMainHandItem();
 
-		ItemStack storageStack = BaublesSupport.getItem(player, IPearlStorageHolder.class);
+		ItemStack storageStack = BaublesSupport.getPearlBelt(player);
+		if (storageStack.isEmpty()) return;
 		IPearlStorageHolder holder = (IPearlStorageHolder) storageStack.getItem();
 		int originalPearlCount = holder.getPearlCount(storageStack);
 
-		if (!storageStack.isEmpty() && swappable.getItem() instanceof IPearlSwappable) {
+		if (index < 0 || index >= holder.getPearls(storageStack).getSlots()) return;
+		// A blank pearl has nothing to give.
+		if (SpellUtils.getSpell(holder.getPearls(storageStack).getStackInSlot(index)) != null && swappable.getItem() instanceof IPearlSwappable) {
 			ItemStack pearl = ((IPearlSwappable) swappable.getItem()).swapPearl(swappable, holder.removePearl(storageStack, index, false));
-			holder.addPearl(storageStack, pearl, false);
+			if (!pearl.isEmpty() && !holder.addPearl(storageStack, pearl, false) && !player.addItem(pearl)) player.drop(pearl, false);
+			// An empty staff gives nothing back, and the belt's screen expects no gaps.
+			holder.sortInv(holder.getPearls(storageStack));
 		}
 
-		PacketHandler.NETWORK.sendTo(new PacketUpdatePearlGUI(originalPearlCount, holder.getPearlCount(storageStack), index, swappable.getTagCompound(), storageStack.getTagCompound()), player);
+		PacketHandler.NETWORK.sendTo(new PacketUpdatePearlGUI(originalPearlCount, holder.getPearlCount(storageStack), index, NBTHelper.getNBT(swappable), NBTHelper.getNBT(storageStack)), player);
 	}
 }

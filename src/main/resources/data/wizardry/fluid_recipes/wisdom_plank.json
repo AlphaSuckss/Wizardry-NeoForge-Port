@@ -1,0 +1,11 @@
+{
+	"duration": 0,
+	"harp": false,
+	"input": {
+		"tag": "minecraft:planks"
+	},
+	"output": {
+		"id": "wizardry:wisdom_wood_planks",
+		"count": 1
+	}
+}

@@ -1,182 +1,116 @@
 package com.teamwizardry.wizardry.api.capability.world;
 
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
+import net.minecraft.core.registries.BuiltInRegistries;
 import com.teamwizardry.wizardry.api.SpellObjectManager;
-import com.teamwizardry.wizardry.common.core.nemez.NemezTracker;
-import com.teamwizardry.wizardry.common.network.capability.PacketSyncWizardryWorld;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.util.Constants;
+import com.teamwizardry.wizardry.common.core.TimeLock;
+import com.teamwizardry.wizardry.init.ModBlocks;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
 public class StandardWizardryWorld implements WizardryWorld {
-	private World world;
-	private SpellObjectManager spellObjectManager = new SpellObjectManager();
-	public HashMap<BlockPos, NemezTracker> blockNemezDrives = new HashMap<>();
-	public HashMap<UUID, NemezTracker> entityNemezDrives = new HashMap<>();
-	public HashMap<UUID, Integer> zombieBackupTracker = new HashMap<>();
+	private final Level world;
+	private SpellObjectManager spellObjectManager = null;
+	private final TimeLock timeLock = new TimeLock();
+	private final Map<BlockPos, Map<BlockPos, BlockState>> phased = new HashMap<>();
+	private final HashMap<UUID, Integer> zombieBackupTracker = new HashMap<>();
 
-	public static StandardWizardryWorld create(World world) {
-		StandardWizardryWorld wizardryWorld = new StandardWizardryWorld();
-		wizardryWorld.world = world;
-		return wizardryWorld;
+	public StandardWizardryWorld(Level world) {
+		this.world = world;
+		spellObjectManager = new SpellObjectManager(world);
 	}
 
-	public static StandardWizardryWorld create() {
-		return new StandardWizardryWorld();
-	}
-
-	//		PacketHandler.NETWORK.sendToDimension(new PacketSyncWizardryWorld(serializeNBT()), world.provider.getDimension());
 	@Override
 	public SpellObjectManager getSpellObjectManager() {
 		return spellObjectManager;
 	}
 
 	@Override
-	public NemezTracker addNemezDrive(BlockPos pos, NemezTracker nemezDrive) {
-		blockNemezDrives.put(pos, nemezDrive);
-
-		PacketHandler.NETWORK.sendToDimension(new PacketSyncWizardryWorld(serializeNBT()), world.provider.getDimension());
-
-		return nemezDrive;
+	public TimeLock getTimeLock() {
+		return timeLock;
 	}
 
 	@Override
-	public NemezTracker addNemezDrive(UUID uuid, NemezTracker nemezDrive) {
-		entityNemezDrives.put(uuid, nemezDrive);
-
-		PacketHandler.NETWORK.sendToDimension(new PacketSyncWizardryWorld(serializeNBT()), world.provider.getDimension());
-
-		return nemezDrive;
+	public void phaseOut(BlockPos place, Map<BlockPos, BlockState> blocks) {
+		Map<BlockPos, BlockState> here = phased.computeIfAbsent(place, p -> new HashMap<>());
+		blocks.forEach(here::putIfAbsent);
 	}
 
 	@Override
-	public void removeNemezDrive(BlockPos pos) {
-		blockNemezDrives.remove(pos);
-
-		PacketHandler.NETWORK.sendToDimension(new PacketSyncWizardryWorld(serializeNBT()), world.provider.getDimension());
-	}
-
-	@Override
-	public void removeNemezDrive(UUID uuid) {
-		entityNemezDrives.remove(uuid);
-
-		PacketHandler.NETWORK.sendToDimension(new PacketSyncWizardryWorld(serializeNBT()), world.provider.getDimension());
-	}
-
-	@Override
-	public HashMap<BlockPos, NemezTracker> getBlockNemezDrives() {
-		return blockNemezDrives;
-	}
-
-	@Override
-	public HashMap<UUID, NemezTracker> getEntityNemezDrives() {
-		return entityNemezDrives;
+	public void phaseIn(BlockPos place) {
+		Map<BlockPos, BlockState> blocks = phased.remove(place);
+		if (blocks == null) return;
+		blocks.forEach((pos, state) -> {
+			if (world.getBlockState(pos).is(ModBlocks.FAKE_AIR)) world.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+		});
+		blocks.keySet().forEach(pos -> world.updateNeighborsAt(pos, world.getBlockState(pos).getBlock()));
 	}
 
 	@Override
 	public int getBackupCount(UUID player) {
-		if(!zombieBackupTracker.containsKey(player)) {
-			zombieBackupTracker.put(player, 0);
-		}
-
-		return zombieBackupTracker.get(player);
-	}
-
-	@Override
-	public void setBackupCount(UUID player, int count) {
-		zombieBackupTracker.put(player, count);
+		return zombieBackupTracker.getOrDefault(player, 0);
 	}
 
 	@Override
 	public void incBackupCount(UUID player) {
-		if(!zombieBackupTracker.containsKey(player)) {
-			zombieBackupTracker.put(player, 0);
-		}
-
-		zombieBackupTracker.put(player, getBackupCount(player)+1);
+		zombieBackupTracker.merge(player, 1, Integer::sum);
 	}
 
 	@Override
 	public void decBackupCount(UUID player) {
-		if(!zombieBackupTracker.containsKey(player)) {
-			zombieBackupTracker.put(player, 0);
-		}
-
-		zombieBackupTracker.put(player, Math.max(0, getBackupCount(player)-1));
+		zombieBackupTracker.computeIfPresent(player, (id, count) -> count > 1 ? count - 1 : null);
 	}
 
 	@Override
-	public HashMap<UUID, Integer> getBackupMap() {
-		return zombieBackupTracker;
-	}
-
-	@Override
-	public void setBackupMap(HashMap<UUID, Integer> map) {
-		zombieBackupTracker = map;
-	}
-
-
-	@Override
-	public NBTTagCompound serializeNBT() {
-		NBTTagCompound compound = new NBTTagCompound();
-
-		compound.setTag("spell_object_manager", spellObjectManager.manager.toNbt());
-
-		NBTTagList driveNBT = new NBTTagList();
-		for (Map.Entry<BlockPos, NemezTracker> entry : blockNemezDrives.entrySet()) {
-			if (entry == null) continue;
-			NBTTagCompound compound1 = new NBTTagCompound();
-			compound1.setLong("pos", entry.getKey().toLong());
-			compound1.setTag("drive", entry.getValue().serializeNBT());
-			driveNBT.appendTag(compound1);
-		}
-
-		compound.setTag("drives", driveNBT);
+	public CompoundTag serializeNBT() {
+		CompoundTag compound = new CompoundTag();
+		compound.put("spell_object_manager", spellObjectManager.manager.toNbt());
+		ListTag places = new ListTag();
+		phased.forEach((place, blocks) -> {
+			CompoundTag entry = new CompoundTag();
+			entry.putLong("pos", place.asLong());
+			ListTag states = new ListTag();
+			blocks.forEach((pos, state) -> {
+				CompoundTag block = NbtUtils.writeBlockState(state);
+				block.putLong("pos", pos.asLong());
+				states.add(block);
+			});
+			entry.put("blocks", states);
+			places.add(entry);
+		});
+		compound.put("phased", places);
+		CompoundTag backup = new CompoundTag();
+		zombieBackupTracker.forEach((id, count) -> backup.putInt(id.toString(), count));
+		compound.put("zombie_backup", backup);
 		return compound;
 	}
 
 	@Override
-	public void deserializeNBT(NBTTagCompound compound) {
-		if (compound.hasKey("spell_object_manager")) {
-			spellObjectManager = new SpellObjectManager();
-			spellObjectManager.manager.fromNbt(compound.getCompoundTag("spell_object_manager"));
+	public void deserializeNBT(CompoundTag compound) {
+		if (compound.contains("spell_object_manager")) {
+			spellObjectManager = new SpellObjectManager(world);
+			spellObjectManager.manager.fromNbt(compound.getCompound("spell_object_manager"));
 		}
-
-		if (compound.hasKey("drives")) {
-			NBTTagList driveNBT = compound.getTagList("drives", Constants.NBT.TAG_COMPOUND);
-			for (NBTBase base : driveNBT) {
-				if (base instanceof NBTTagCompound) {
-					if (((NBTTagCompound) base).hasKey("pos") && ((NBTTagCompound) base).hasKey("drive")) {
-						BlockPos pos = BlockPos.fromLong(((NBTTagCompound) base).getLong("pos"));
-						NemezTracker tracker = new NemezTracker();
-						tracker.deserializeNBT(((NBTTagCompound) base).getTagList("drive", Constants.NBT.TAG_COMPOUND));
-
-						blockNemezDrives.put(pos, tracker);
-					}
-				}
-			}
+		phased.clear();
+		for (Tag base : compound.getList("phased", Tag.TAG_COMPOUND)) {
+			CompoundTag entry = (CompoundTag) base;
+			Map<BlockPos, BlockState> blocks = new HashMap<>();
+			for (Tag block : entry.getList("blocks", Tag.TAG_COMPOUND))
+				blocks.put(BlockPos.of(((CompoundTag) block).getLong("pos")), NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), (CompoundTag) block));
+			phased.put(BlockPos.of(entry.getLong("pos")), blocks);
 		}
-	}
-
-	@Override
-	public boolean hasCapability(@Nonnull Capability<?> capability, @Nullable EnumFacing facing) {
-		return capability == WizardryWorldCapability.capability();
-	}
-
-	@Nullable
-	@Override
-	public <T> T getCapability(@Nonnull Capability<T> capability, @Nullable EnumFacing facing) {
-		return capability == WizardryWorldCapability.capability() ? WizardryWorldCapability.capability().cast(this) : null;
+		zombieBackupTracker.clear();
+		CompoundTag backup = compound.getCompound("zombie_backup");
+		for (String id : backup.getAllKeys()) zombieBackupTracker.put(UUID.fromString(id), backup.getInt(id));
 	}
 }

@@ -1,23 +1,6 @@
 package com.teamwizardry.wizardry.client.gui.worktable;
 
-import com.teamwizardry.librarianlib.core.LibrarianLib;
-import com.teamwizardry.librarianlib.features.animator.Easing;
-import com.teamwizardry.librarianlib.features.animator.animations.BasicAnimation;
-import com.teamwizardry.librarianlib.features.animator.animations.Keyframe;
-import com.teamwizardry.librarianlib.features.animator.animations.KeyframeAnimation;
-import com.teamwizardry.librarianlib.features.animator.animations.ScheduledEventAnimation;
-import com.teamwizardry.librarianlib.features.gui.GuiBase;
-import com.teamwizardry.librarianlib.features.gui.component.GuiComponent;
-import com.teamwizardry.librarianlib.features.gui.component.GuiComponentEvents;
-import com.teamwizardry.librarianlib.features.gui.components.ComponentRect;
-import com.teamwizardry.librarianlib.features.gui.components.ComponentSprite;
-import com.teamwizardry.librarianlib.features.gui.components.ComponentText;
-import com.teamwizardry.librarianlib.features.gui.components.ComponentVoid;
-import com.teamwizardry.librarianlib.features.gui.mixin.DragMixin;
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
-import com.teamwizardry.librarianlib.features.math.Vec2d;
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
-import com.teamwizardry.librarianlib.features.sprite.Sprite;
+import com.mojang.datafixers.util.Pair;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.spell.CommonWorktableModule;
 import com.teamwizardry.wizardry.api.spell.SpellBuilder;
@@ -33,26 +16,41 @@ import com.teamwizardry.wizardry.common.network.PacketSyncWorktable;
 import com.teamwizardry.wizardry.common.tile.TileMagiciansWorktable;
 import com.teamwizardry.wizardry.init.ModItems;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import kotlin.Pair;
+import com.teamwizardry.wizardry.lib.core.LibrarianLib;
+import com.teamwizardry.wizardry.lib.features.animator.Easing;
+import com.teamwizardry.wizardry.lib.features.animator.animations.BasicAnimation;
+import com.teamwizardry.wizardry.lib.features.animator.animations.Keyframe;
+import com.teamwizardry.wizardry.lib.features.animator.animations.KeyframeAnimation;
+import com.teamwizardry.wizardry.lib.features.animator.animations.ScheduledEventAnimation;
+import com.teamwizardry.wizardry.lib.features.gui.GuiBase;
+import com.teamwizardry.wizardry.lib.features.gui.component.GuiComponent;
+import com.teamwizardry.wizardry.lib.features.gui.component.GuiComponentEvents;
+import com.teamwizardry.wizardry.lib.features.gui.components.ComponentRect;
+import com.teamwizardry.wizardry.lib.features.gui.components.ComponentSprite;
+import com.teamwizardry.wizardry.lib.features.gui.components.ComponentText;
+import com.teamwizardry.wizardry.lib.features.gui.components.ComponentVoid;
+import com.teamwizardry.wizardry.lib.features.gui.mixin.DragMixin;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import com.teamwizardry.wizardry.lib.features.math.Vec2d;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
+import com.teamwizardry.wizardry.lib.features.sprite.Sprite;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.entity.EntityPlayerSP;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.text.TextComponentString;
-import net.minecraft.util.text.TextFormatting;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.awt.*;
-import java.util.List;
 import java.util.*;
+import java.util.List;
 import java.util.function.Function;
 
 /**
@@ -60,23 +58,23 @@ import java.util.function.Function;
  */
 public class WorktableGui extends GuiBase {
 
-	static final Sprite TABLE_SPRITE = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/table.png"));
-	static final Sprite SIDE_BAR_SHORT = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/sidebar.png"));
-	static final Sprite SIDE_BAR_LONG = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/sidebar_long.png"));
-	static final Sprite BUTTON_NORMAL = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/button.png"));
-	static final Sprite BUTTON_HIGHLIGHTED = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/button_highlighted.png"));
-	static final Sprite BUTTON_PRESSED = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/button_pressed.png"));
-	static final Sprite BUTTON_SHORT_NORMAL = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/button_short.png"));
-	static final Sprite BUTTON_SHORT_HIGHLIGHTED = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/button_short_highlighted.png"));
-	static final Sprite BUTTON_SHORT_PRESSED = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/button_short_pressed.png"));
-	static final Sprite PLATE = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/plate.png"));
-	static final Sprite PLATE_HIGHLIGHTED = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/plate_highlighted.png"));
-	static final Sprite PLATE_HIGHLIGHTED_ERROR = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/plate_highlighted_error.png"));
-	static final Sprite STREAK = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/streak.png"), 16, 16);
-	static final Sprite BOOK_ICON = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/items/book.png"));
-	static final Sprite SAVE_ICON = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/save.png"));
-	static final Sprite BROOM_ICON = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/broom.png"));
-	static final Sprite BOOK_COVER_ICON = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/book_cover.png"));
+	static final Sprite TABLE_SPRITE = new Sprite(Wizardry.location("textures/gui/worktable/table.png"));
+	static final Sprite SIDE_BAR_SHORT = new Sprite(Wizardry.location("textures/gui/worktable/sidebar.png"));
+	static final Sprite SIDE_BAR_LONG = new Sprite(Wizardry.location("textures/gui/worktable/sidebar_long.png"));
+	static final Sprite BUTTON_NORMAL = new Sprite(Wizardry.location("textures/gui/worktable/button.png"));
+	static final Sprite BUTTON_HIGHLIGHTED = new Sprite(Wizardry.location("textures/gui/worktable/button_highlighted.png"));
+	static final Sprite BUTTON_PRESSED = new Sprite(Wizardry.location("textures/gui/worktable/button_pressed.png"));
+	static final Sprite BUTTON_SHORT_NORMAL = new Sprite(Wizardry.location("textures/gui/worktable/button_short.png"));
+	static final Sprite BUTTON_SHORT_HIGHLIGHTED = new Sprite(Wizardry.location("textures/gui/worktable/button_short_highlighted.png"));
+	static final Sprite BUTTON_SHORT_PRESSED = new Sprite(Wizardry.location("textures/gui/worktable/button_short_pressed.png"));
+	static final Sprite PLATE = new Sprite(Wizardry.location("textures/gui/worktable/plate.png"));
+	static final Sprite PLATE_HIGHLIGHTED = new Sprite(Wizardry.location("textures/gui/worktable/plate_highlighted.png"));
+	static final Sprite PLATE_HIGHLIGHTED_ERROR = new Sprite(Wizardry.location("textures/gui/worktable/plate_highlighted_error.png"));
+	static final Sprite STREAK = new Sprite(Wizardry.location("textures/gui/worktable/streak.png"), 16, 16);
+	static final Sprite BOOK_ICON = new Sprite(Wizardry.location("textures/items/book.png"));
+	static final Sprite SAVE_ICON = new Sprite(Wizardry.location("textures/gui/worktable/save.png"));
+	static final Sprite BROOM_ICON = new Sprite(Wizardry.location("textures/gui/worktable/broom.png"));
+	static final Sprite BOOK_COVER_ICON = new Sprite(Wizardry.location("textures/gui/worktable/book_cover.png"));
 
 	final ComponentModifiers modifiers;
 	final ComponentVoid paper;
@@ -91,17 +89,17 @@ public class WorktableGui extends GuiBase {
 	private List<List<ModuleInstance>> chains = new ArrayList<>();
 	private boolean canBeSaved = false;
 
-	@NotNull
 	private final BlockPos pos;
 
-	public WorktableGui(@Nonnull BlockPos pos) {
+	public WorktableGui(BlockPos pos) {
 		super(480, 224);
 		this.pos = pos;
 
 		// GRAY OUT BACKGROUND
 		ComponentRect grayBackground = new ComponentRect(0, 0, 40000, 40000);
 		grayBackground.getColor().setValue(new Color(0.05f, 0.05f, 0.05f, 0.8f));
-		grayBackground.getTransform().setTranslateZ(-20);
+		// Behind everything, also behind the table itself.
+		grayBackground.setZIndex(-200000);
 		getFullscreenComponents().add(grayBackground);
 
 		// TABLE
@@ -124,7 +122,7 @@ public class WorktableGui extends GuiBase {
 		// --- TOAST BOX --- //
 
 		toast.BUS.hook(GuiComponentEvents.ComponentTickEvent.class, event -> {
-			if (!bookWarnRevised && !hadBook && Minecraft.getMinecraft().player.inventory.hasItemStack(new ItemStack(ModItems.BOOK))) {
+			if (!bookWarnRevised && !hadBook && Minecraft.getInstance().player.getInventory().hasAnyMatching(s -> s.is(ModItems.BOOK))) {
 				toast.getColor().setValue(Color.GREEN);
 				toast.getText().setValue(LibrarianLib.PROXY.translate("wizardry.table.codex_found"));
 				bookWarnRevised = true;
@@ -169,22 +167,22 @@ public class WorktableGui extends GuiBase {
 				List<String> txt = new ArrayList<>();
 
 				if (!animationPlaying) {
-					txt.add(TextFormatting.GOLD + LibrarianLib.PROXY.translate("wizardry.table.save"));
-					txt.add(TextFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.table.save_desc"));
+					txt.add(ChatFormatting.GOLD + LibrarianLib.PROXY.translate("wizardry.table.save"));
+					txt.add(ChatFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.table.save_desc"));
 
-					if (!Minecraft.getMinecraft().player.inventory.hasItemStack(new ItemStack(ModItems.BOOK))) {
-						txt.add(TextFormatting.RED + LibrarianLib.PROXY.translate("wizardry.table.save_error"));
+					if (!Minecraft.getInstance().player.getInventory().hasAnyMatching(s -> s.is(ModItems.BOOK))) {
+						txt.add(ChatFormatting.RED + LibrarianLib.PROXY.translate("wizardry.table.save_error"));
 					}
 
 					if (!canBeSaved) {
-						txt.add(TextFormatting.RED + "Invalid Spell!");
+						txt.add(ChatFormatting.RED + "Invalid Spell!");
 					}
 				}
 				return txt;
 			});
 
 			save.BUS.hook(GuiComponentEvents.ComponentTickEvent.class, event -> {
-				if (!canBeSaved || animationPlaying || !Minecraft.getMinecraft().player.inventory.hasItemStack(new ItemStack(ModItems.BOOK))) {
+				if (!canBeSaved || animationPlaying || !Minecraft.getInstance().player.getInventory().hasAnyMatching(s -> s.is(ModItems.BOOK))) {
 					save.setSprite(BUTTON_SHORT_PRESSED);
 				} else {
 					if (event.component.getMouseOver())
@@ -195,15 +193,15 @@ public class WorktableGui extends GuiBase {
 
 			save.BUS.hook(GuiComponentEvents.MouseDownEvent.class, event -> {
 				if (!animationPlaying && event.component.getMouseOver()) {
-					EntityPlayerSP player = Minecraft.getMinecraft().player;
-					player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.BUTTON_CLICK_IN, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+					LocalPlayer player = Minecraft.getInstance().player;
+					player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BUTTON_CLICK_IN, SoundSource.NEUTRAL, 1f, 1f, false);
 				}
 			});
 
 			save.BUS.hook(GuiComponentEvents.MouseUpEvent.class, event -> {
 				if (!animationPlaying && event.component.getMouseOver()) {
-					EntityPlayerSP player = Minecraft.getMinecraft().player;
-					player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.BUTTON_CLICK_OUT, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+					LocalPlayer player = Minecraft.getInstance().player;
+					player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BUTTON_CLICK_OUT, SoundSource.NEUTRAL, 1f, 1f, false);
 				}
 			});
 
@@ -214,7 +212,7 @@ public class WorktableGui extends GuiBase {
 				for (TableModule head : getSpellHeads()) {
 					List<ModuleInstance> chain = new ArrayList<>();
 
-					CommonWorktableModule lastCommonModule = new CommonWorktableModule(head.hashCode(), head.getModule(), head.getPos(), null, new HashMap<>());
+					CommonWorktableModule lastCommonModule = new CommonWorktableModule(head.hashCode(), head.getModule(), getRestingPos(head), null, new HashMap<>());
 					commonModules.add(lastCommonModule);
 					chain.add(head.getModule());
 					
@@ -233,10 +231,10 @@ public class WorktableGui extends GuiBase {
 					
 					TableModule linksTo = head.getLinksTo();
 					while (linksTo != null) {
-						if (linksTo.isInvalid()) continue;
+						if (linksTo.isInvalid()) break;
 						chain.add(linksTo.getModule());
 
-						CommonWorktableModule commonModule = new CommonWorktableModule(linksTo.hashCode(), linksTo.getModule(), linksTo.getPos(), null, new HashMap<>());
+						CommonWorktableModule commonModule = new CommonWorktableModule(linksTo.hashCode(), linksTo.getModule(), getRestingPos(linksTo), null, new HashMap<>());
 						lastCommonModule.setLinksTo(commonModule);
 						lastCommonModule = commonModule;
 
@@ -364,14 +362,14 @@ public class WorktableGui extends GuiBase {
 			});
 
 			save.BUS.hook(GuiComponentEvents.MouseClickEvent.class, (event) -> {
-				if (!canBeSaved || animationPlaying || !Minecraft.getMinecraft().player.inventory.hasItemStack(new ItemStack(ModItems.BOOK)))
+				if (!canBeSaved || animationPlaying || !Minecraft.getInstance().player.getInventory().hasAnyMatching(s -> s.is(ModItems.BOOK)))
 					return;
 
-				NBTTagList commonList = new NBTTagList();
+				ListTag commonList = new ListTag();
 				for (CommonWorktableModule commonModule : commonModules) {
-					commonList.appendTag(commonModule.serializeNBT());
+					commonList.add(commonModule.serializeNBT());
 				}
-				//	for (ItemStack stack : Minecraft.getMinecraft().player.inventory.mainInventory) {
+				//	for (ItemStack stack : Minecraft.getInstance().player.getInventory().items) {
 				//		if (stack.getItem() == ModItems.BOOK) {
 				//			NBTHelper.setList(stack, "common_modules", commonList);
 				//		}
@@ -390,7 +388,7 @@ public class WorktableGui extends GuiBase {
 			ComponentSprite load = new ComponentSprite(BUTTON_SHORT_NORMAL, menuX + (menuWidth / 2) - (buttonWidth / 2), spacing + menuY, buttonWidth, buttonHeight);
 
 			String saveStr = LibrarianLib.PROXY.translate("wizardry.table.load");
-			int stringWidth = Minecraft.getMinecraft().fontRenderer.getStringWidth(saveStr);
+			int stringWidth = Minecraft.getInstance().font.width(saveStr);
 			int fitWidth = load.getSize().getXi() - 16;
 
 			ComponentText textSave = new ComponentText(16 + (int) (fitWidth / 2.0 - stringWidth / 2.0), (load.getSize().getYi() / 2), ComponentText.TextAlignH.LEFT, ComponentText.TextAlignV.MIDDLE);
@@ -404,8 +402,8 @@ public class WorktableGui extends GuiBase {
 				List<String> txt = new ArrayList<>();
 
 				if (!animationPlaying) {
-					txt.add(TextFormatting.GOLD + LibrarianLib.PROXY.translate("wizardry.table.load"));
-					txt.add(TextFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.table.load_desc"));
+					txt.add(ChatFormatting.GOLD + LibrarianLib.PROXY.translate("wizardry.table.load"));
+					txt.add(ChatFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.table.load_desc"));
 				}
 				return txt;
 			});
@@ -422,26 +420,26 @@ public class WorktableGui extends GuiBase {
 
 			load.BUS.hook(GuiComponentEvents.MouseDownEvent.class, event -> {
 				if (!animationPlaying && event.component.getMouseOver()) {
-					EntityPlayerSP player = Minecraft.getMinecraft().player;
-					player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.BUTTON_CLICK_IN, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+					LocalPlayer player = Minecraft.getInstance().player;
+					player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BUTTON_CLICK_IN, SoundSource.NEUTRAL, 1f, 1f, false);
 				}
 			});
 
 			load.BUS.hook(GuiComponentEvents.MouseUpEvent.class, event -> {
 				if (!animationPlaying && event.component.getMouseOver()) {
-					EntityPlayerSP player = Minecraft.getMinecraft().player;
-					player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.BUTTON_CLICK_OUT, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+					LocalPlayer player = Minecraft.getInstance().player;
+					player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BUTTON_CLICK_OUT, SoundSource.NEUTRAL, 1f, 1f, false);
 				}
 			});
 
 			load.BUS.hook(GuiComponentEvents.MouseClickEvent.class, (event) -> {
 				if (animationPlaying) return;
 
-				NBTTagList commonList = null;
-				for (ItemStack stack : Minecraft.getMinecraft().player.inventory.mainInventory) {
+				ListTag commonList = null;
+				for (ItemStack stack : Minecraft.getInstance().player.getInventory().items) {
 					if (stack.getItem() == ModItems.BOOK) {
 
-						NBTTagList list = NBTHelper.getList(stack, "common_modules", NBTTagCompound.class);
+						ListTag list = NBTHelper.getList(stack, "common_modules", Tag.TAG_COMPOUND);
 						if (list == null || list.isEmpty()) continue;
 
 						commonList = list;
@@ -450,16 +448,8 @@ public class WorktableGui extends GuiBase {
 				}
 				if (commonList == null) return;
 
-				Set<CommonWorktableModule> commonModules = new HashSet<>();
-
-				for (NBTBase base : commonList) {
-					if (base instanceof NBTTagCompound) {
-						NBTTagCompound compound = (NBTTagCompound) base;
-
-						CommonWorktableModule commonModule = CommonWorktableModule.deserailize(compound);
-						commonModules.add(commonModule);
-					}
-				}
+				Set<CommonWorktableModule> commonModules = new HashSet<>(CommonWorktableModule.readList(commonList));
+				pending = commonModules;
 
 				boolean isEmpty = true;
 				for (GuiComponent child : paper.getChildren()) {
@@ -471,14 +461,8 @@ public class WorktableGui extends GuiBase {
 
 
 				if (isEmpty) {
-					playLoadAnimation(commonModules, () -> {
-						syncToServer();
-						animationPlaying = false;
-					});
-				} else playClearAnimation(() -> playLoadAnimation(commonModules, () -> {
-					syncToServer();
-					animationPlaying = false;
-				}));
+					playLoadAnimation(commonModules, this::finishChange);
+				} else playClearAnimation(() -> playLoadAnimation(commonModules, this::finishChange));
 
 				setToastMessageNoHeader(LibrarianLib.PROXY.translate("wizardry.table.spell_loaded"), Color.GREEN);
 			});
@@ -491,7 +475,7 @@ public class WorktableGui extends GuiBase {
 			ComponentSprite clear = new ComponentSprite(BUTTON_SHORT_NORMAL, menuX + (menuWidth / 2) + (buttonWidth / 2) + spacing, spacing + menuY, buttonWidth, buttonHeight);
 
 			String saveStr = LibrarianLib.PROXY.translate("wizardry.table.clear");
-			int stringWidth = Minecraft.getMinecraft().fontRenderer.getStringWidth(saveStr);
+			int stringWidth = Minecraft.getInstance().font.width(saveStr);
 			int fitWidth = clear.getSize().getXi() - 16;
 
 			ComponentText textSave = new ComponentText(16 + (int) (fitWidth / 2.0 - stringWidth / 2.0), (clear.getSize().getYi() / 2), ComponentText.TextAlignH.LEFT, ComponentText.TextAlignV.MIDDLE);
@@ -505,8 +489,8 @@ public class WorktableGui extends GuiBase {
 				List<String> txt = new ArrayList<>();
 
 				if (!animationPlaying) {
-					txt.add(TextFormatting.GOLD + LibrarianLib.PROXY.translate("wizardry.table.clear"));
-					txt.add(TextFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.table.clear_desc"));
+					txt.add(ChatFormatting.GOLD + LibrarianLib.PROXY.translate("wizardry.table.clear"));
+					txt.add(ChatFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.table.clear_desc"));
 				}
 				return txt;
 			});
@@ -523,25 +507,23 @@ public class WorktableGui extends GuiBase {
 
 			clear.BUS.hook(GuiComponentEvents.MouseDownEvent.class, event -> {
 				if (!animationPlaying && event.component.getMouseOver()) {
-					EntityPlayerSP player = Minecraft.getMinecraft().player;
-					player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.BUTTON_CLICK_IN, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+					LocalPlayer player = Minecraft.getInstance().player;
+					player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BUTTON_CLICK_IN, SoundSource.NEUTRAL, 1f, 1f, false);
 				}
 			});
 
 			clear.BUS.hook(GuiComponentEvents.MouseUpEvent.class, event -> {
 				if (!animationPlaying && event.component.getMouseOver()) {
-					EntityPlayerSP player = Minecraft.getMinecraft().player;
-					player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.BUTTON_CLICK_OUT, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+					LocalPlayer player = Minecraft.getInstance().player;
+					player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BUTTON_CLICK_OUT, SoundSource.NEUTRAL, 1f, 1f, false);
 				}
 			});
 
 			clear.BUS.hook(GuiComponentEvents.MouseClickEvent.class, (event) -> {
 				if (animationPlaying) return;
 
-				playClearAnimation(() -> {
-					syncToServer();
-					animationPlaying = false;
-				});
+				pending = Set.of();
+				playClearAnimation(this::finishChange);
 
 				setToastMessageNoHeader(LibrarianLib.PROXY.translate("wizardry.table.paper_cleared"), Color.GREEN);
 			});
@@ -554,7 +536,7 @@ public class WorktableGui extends GuiBase {
 	}
 
 	public void load() {
-		TileEntity tile = Minecraft.getMinecraft().world.getTileEntity(pos);
+		BlockEntity tile = Minecraft.getInstance().level.getBlockEntity(pos);
 		if (tile instanceof TileMagiciansWorktable) {
 			if (((TileMagiciansWorktable) tile).commonModules != null) {
 				Set<CommonWorktableModule> commonModules = ((TileMagiciansWorktable) tile).getCommonModules();
@@ -585,9 +567,9 @@ public class WorktableGui extends GuiBase {
 								} else {
 									// If a module was removed from the mod, try and clear the table.
 									// This doesn't clear the whole table, but it's good enough.
-									((TileMagiciansWorktable) tile).setCommonModules(new NBTTagList());
+									((TileMagiciansWorktable) tile).setCommonModules(new ListTag());
 									syncToServer();
-									Minecraft.getMinecraft().player.sendMessage(new TextComponentString(TextFormatting.RED + "wizardry.table.no_component_error"));
+									Minecraft.getInstance().player.displayClientMessage(Component.translatable("wizardry.table.no_component_error").withStyle(ChatFormatting.RED), false);
 									return;
 								}
 							}
@@ -600,18 +582,40 @@ public class WorktableGui extends GuiBase {
 		}
 	}
 
+	/** What will be on the table when the animation that runs is over. */
+	@Nullable
+	private Set<CommonWorktableModule> pending;
+
+	private void finishChange() {
+		pending = null;
+		animationPlaying = false;
+		syncToServer();
+		paper.BUS.fire(new TableModule.ModuleUpdateEvent());
+	}
+
+	@Override
+	public void removed() {
+		super.removed();
+		if (pending != null) PacketHandler.NETWORK.sendToServer(new PacketSyncWorktable(pos, pending));
+	}
+
+	/** Where a module is when it is as small as usual. It grows around its middle while it is selected or under the mouse. */
+	private static Vec2d getRestingPos(TableModule module) {
+		return module.getPos().add(module.getSize().sub(16, 16).mul(0.5));
+	}
+
 	public void syncToServer() {
 		Set<CommonWorktableModule> commonModules = new HashSet<>();
 		for (TableModule head : getSpellHeads()) {
 
 			TableModule lastModule = head;
-			CommonWorktableModule lastCommonModule = new CommonWorktableModule(lastModule.hashCode(), lastModule.getModule(), lastModule.getPos(), null, new HashMap<>());
+			CommonWorktableModule lastCommonModule = new CommonWorktableModule(lastModule.hashCode(), lastModule.getModule(), getRestingPos(lastModule), null, new HashMap<>());
 			commonModules.add(lastCommonModule);
 
 			while (lastModule != null) {
 
 				if (lastModule != head) {
-					CommonWorktableModule commonModule = new CommonWorktableModule(lastModule.hashCode(), lastModule.getModule(), lastModule.getPos(), null, new HashMap<>());
+					CommonWorktableModule commonModule = new CommonWorktableModule(lastModule.hashCode(), lastModule.getModule(), getRestingPos(lastModule), null, new HashMap<>());
 					lastCommonModule.setLinksTo(commonModule);
 					lastCommonModule = commonModule;
 				}
@@ -629,12 +633,11 @@ public class WorktableGui extends GuiBase {
 			}
 		}
 
-		int dim = Minecraft.getMinecraft().world.provider.getDimension();
-		PacketHandler.NETWORK.sendToServer(new PacketSyncWorktable(dim, pos, commonModules));
+		PacketHandler.NETWORK.sendToServer(new PacketSyncWorktable(pos, commonModules));
 	}
 
 	public void setCodexToastMessage() {
-		if (!Minecraft.getMinecraft().player.inventory.hasItemStack(new ItemStack(ModItems.BOOK))) {
+		if (!Minecraft.getInstance().player.getInventory().hasAnyMatching(s -> s.is(ModItems.BOOK))) {
 			hadBook = false;
 			toast.getColor().setValue(Color.RED);
 			toast.getText().setValue(LibrarianLib.PROXY.translate("wizardry.table.no_codex_found"));
@@ -646,7 +649,7 @@ public class WorktableGui extends GuiBase {
 	}
 
 	public String getToastHeader() {
-		return TextFormatting.YELLOW.toString() + getSpellName() + TextFormatting.RESET + "\n\n";
+		return ChatFormatting.YELLOW.toString() + getSpellName() + ChatFormatting.RESET + "\n\n";
 	}
 
 	public String getSpellName() {
@@ -683,26 +686,26 @@ public class WorktableGui extends GuiBase {
 		for (SpellRing ring : builder.getSpell()) {
 			if (lastRing == null) lastRing = ring;
 			if (ring != null) {
-				if (ring != lastRing) spellNameBuilder.append(TextFormatting.GRAY).append(" | ");
+				if (ring != lastRing) spellNameBuilder.append(ChatFormatting.GRAY).append(" | ");
 				SpellRing tmpRing = ring;
 				while (tmpRing != null) {
 					spellNameBuilder
-							.append(TextFormatting.YELLOW)
+							.append(ChatFormatting.YELLOW)
 							.append(tmpRing.getModuleReadableName())
-							.append(TextFormatting.GRAY)
+							.append(ChatFormatting.GRAY)
 							.append("(")
-							.append(TextFormatting.BLUE)
+							.append(ChatFormatting.BLUE)
 							.append(Math.round(tmpRing.getManaDrain(null) * tmpRing.getManaMultiplier()))
-							.append(TextFormatting.GRAY)
+							.append(ChatFormatting.GRAY)
 							.append("/")
-							.append(TextFormatting.RED)
+							.append(ChatFormatting.RED)
 							.append(Math.round(tmpRing.getBurnoutFill(null) * tmpRing.getBurnoutMultiplier()))
-							.append(TextFormatting.GRAY)
+							.append(ChatFormatting.GRAY)
 							.append(")");
 					tmpRing = tmpRing.getChildRing();
 
 					if (tmpRing != null) {
-						spellNameBuilder.append(TextFormatting.GRAY).append(" > ");
+						spellNameBuilder.append(ChatFormatting.GRAY).append(" > ");
 					}
 				}
 			}
@@ -836,8 +839,8 @@ public class WorktableGui extends GuiBase {
 				});
 
 				ScheduledEventAnimation animSound = new ScheduledEventAnimation(120 * 0.5f, () -> {
-					EntityPlayerSP player = Minecraft.getMinecraft().player;
-					player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.SCRIBBLING, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+					LocalPlayer player = Minecraft.getInstance().player;
+					player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.SCRIBBLING, SoundSource.NEUTRAL, 1f, 1f, false);
 				});
 
 				bookIcon.add(anim, animSound);
@@ -855,7 +858,7 @@ public class WorktableGui extends GuiBase {
 
 					TableModule fakeModule = new TableModule(this, tableModule.getModule(), false, true);
 					fakeModule.setPos(tableModule.getPos());
-					for (Object tag : tableModule.getTagList()) fakeModule.addTag(tag);
+					for (Object tag : tableModule.getTags()) fakeModule.addTag(tag);
 					fakeModule.getTransform().setTranslateZ(230);
 					fakePaper.add(fakeModule);
 
@@ -909,13 +912,13 @@ public class WorktableGui extends GuiBase {
 
 
 					ScheduledEventAnimation animSound1 = new ScheduledEventAnimation(dur * delay, () -> {
-						EntityPlayerSP player = Minecraft.getMinecraft().player;
-						player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.POP, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+						LocalPlayer player = Minecraft.getInstance().player;
+						player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.POP, SoundSource.NEUTRAL, 1f, 1f, false);
 					});
 
 					ScheduledEventAnimation animSound2 = new ScheduledEventAnimation(dur * 0.75f, () -> {
-						EntityPlayerSP player = Minecraft.getMinecraft().player;
-						player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.WHOOSH, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+						LocalPlayer player = Minecraft.getInstance().player;
+						player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.WHOOSH, SoundSource.NEUTRAL, 1f, 1f, false);
 					});
 
 					KeyframeAnimation<TableModule> animX = new KeyframeAnimation<>(fakeModule, "pos.x");
@@ -955,6 +958,7 @@ public class WorktableGui extends GuiBase {
 
 		if (selectedModule != null) {
 			selectedModule = null;
+			modifiers.refresh();
 			getMainComponents().add(new ScheduledEventAnimation(5, runnable));
 		} else runnable.run();
 	}
@@ -1012,8 +1016,8 @@ public class WorktableGui extends GuiBase {
 					animText.setTo(0);
 
 					ScheduledEventAnimation animSound1 = new ScheduledEventAnimation(dur * delay, () -> {
-						EntityPlayerSP player = Minecraft.getMinecraft().player;
-						player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.POP, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+						LocalPlayer player = Minecraft.getInstance().player;
+						player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.POP, SoundSource.NEUTRAL, 1f, 1f, false);
 					});
 
 					KeyframeAnimation<TableModule> animX = new KeyframeAnimation<>(module, "pos.x");
@@ -1036,8 +1040,8 @@ public class WorktableGui extends GuiBase {
 
 					animY.setCompletion(() -> {
 						module.invalidate();
-						EntityPlayerSP player = Minecraft.getMinecraft().player;
-						player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.ZOOM, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+						LocalPlayer player = Minecraft.getInstance().player;
+						player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.ZOOM, SoundSource.NEUTRAL, 1f, 1f, false);
 					});
 
 					module.add(animX, animY, animSound1, animRadius, animText);
@@ -1047,6 +1051,7 @@ public class WorktableGui extends GuiBase {
 
 		if (selectedModule != null) {
 			selectedModule = null;
+			modifiers.refresh();
 			getMainComponents().add(new ScheduledEventAnimation(5, runnable));
 		} else runnable.run();
 	}
@@ -1112,8 +1117,8 @@ public class WorktableGui extends GuiBase {
 					float dur = RandUtil.nextFloat(70, 100);
 
 					ScheduledEventAnimation animSound1 = new ScheduledEventAnimation(dur * delay, () -> {
-						EntityPlayerSP player = Minecraft.getMinecraft().player;
-						player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.WHOOSH, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+						LocalPlayer player = Minecraft.getInstance().player;
+						player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.WHOOSH, SoundSource.NEUTRAL, 1f, 1f, false);
 					});
 
 					KeyframeAnimation<TableModule> animX = new KeyframeAnimation<>(module, "pos.x");
@@ -1198,8 +1203,8 @@ public class WorktableGui extends GuiBase {
 				});
 
 				ScheduledEventAnimation animSound = new ScheduledEventAnimation(120 * 0.4f, () -> {
-					EntityPlayerSP player = Minecraft.getMinecraft().player;
-					player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.WHOOSH, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+					LocalPlayer player = Minecraft.getInstance().player;
+					player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.WHOOSH, SoundSource.NEUTRAL, 1f, 1f, false);
 
 					itemsRunnable.run();
 
@@ -1220,6 +1225,7 @@ public class WorktableGui extends GuiBase {
 
 		if (selectedModule != null) {
 			selectedModule = null;
+			modifiers.refresh();
 			getMainComponents().add(new ScheduledEventAnimation(5, runnable));
 		} else runnable.run();
 	}

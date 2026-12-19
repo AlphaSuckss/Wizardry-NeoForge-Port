@@ -1,0 +1,16 @@
+{
+	"type": "minecraft:crafting_shapeless",
+	"category": "misc",
+	"ingredients": [
+		{
+			"item": "wizardry:wisdom_wood_slab"
+		},
+		{
+			"item": "wizardry:wisdom_wood_slab"
+		}
+	],
+	"result": {
+		"id": "wizardry:wisdom_wood_planks",
+		"count": 1
+	}
+}

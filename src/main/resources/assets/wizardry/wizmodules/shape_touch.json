@@ -2,9 +2,17 @@
 	"sub_module_id": "shape_touch",
 	"reference_module_id": "shape_touch",
 	"item": "minecraft:beef",
-	"mana": { "min": 30 },
-	"burnout": { "min": 20 },
-	"cooldown": { "min": 30 },
-	"tags": [  ],
-	"hidden_tags": [ "normal" ]
+	"mana": {
+		"min": 30
+	},
+	"burnout": {
+		"min": 20
+	},
+	"cooldown": {
+		"min": 30
+	},
+	"tags": [],
+	"hidden_tags": [
+		"normal"
+	]
 }

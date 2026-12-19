@@ -1,35 +1,33 @@
 package com.teamwizardry.wizardry.init;
 
 import com.teamwizardry.wizardry.Wizardry;
-import com.teamwizardry.wizardry.crafting.irecipies.*;
-import net.minecraft.item.crafting.IRecipe;
-import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.event.RegistryEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.registries.IForgeRegistry;
+import com.teamwizardry.wizardry.crafting.irecipies.RecipeJam;
+import com.teamwizardry.wizardry.crafting.irecipies.RecipeManaSyringe;
+import com.teamwizardry.wizardry.crafting.irecipies.RecipeMountPearl;
+import com.teamwizardry.wizardry.crafting.irecipies.RecipeSteroidSyringe;
+import com.teamwizardry.wizardry.crafting.irecipies.RecipeUnmountPearl;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer;
+import net.neoforged.neoforge.registries.RegisterEvent;
 
-/**
- * Created by Demoniaque on 4/8/2016.
- */
-@Mod.EventBusSubscriber
-public class ModRecipes {
+public final class ModRecipes {
+	public static final RecipeSerializer<RecipeJam> JAM = new SimpleCraftingRecipeSerializer<>(RecipeJam::new);
+	public static final RecipeSerializer<RecipeMountPearl> MOUNT_PEARL = new SimpleCraftingRecipeSerializer<>(RecipeMountPearl::new);
+	public static final RecipeSerializer<RecipeUnmountPearl> UNMOUNT_PEARL = new SimpleCraftingRecipeSerializer<>(RecipeUnmountPearl::new);
+	public static final RecipeSerializer<RecipeManaSyringe> MANA_SYRINGE = new SimpleCraftingRecipeSerializer<>(RecipeManaSyringe::new);
+	public static final RecipeSerializer<RecipeSteroidSyringe> STEROID_SYRINGE = new SimpleCraftingRecipeSerializer<>(RecipeSteroidSyringe::new);
 
-	@SubscribeEvent
-	public static void register(RegistryEvent.Register<IRecipe> evt) {
-		IForgeRegistry<IRecipe> r = evt.getRegistry();
-
-		r.register(new RecipeJam().setRegistryName(path("jam")));
-		r.register(new RecipeMountPearl().setRegistryName(path("mount_pearl")));
-		r.register(new RecipeManaSyringe().setRegistryName(path("mana_syringe")));
-		r.register(new RecipeSteroidSyringe().setRegistryName(path("steroid_syringe")));
-		r.register(new RecipeUnmountPearl().setRegistryName(path("unmount_pearl")));
-		//	r.register(new RecipeCrudeHaloInfusion().setRegistryName(path("crude_halo_infusion")));
-		//	r.register(new RecipeCrudeHaloDefusion().setRegistryName(path("crude_halo_defusion")));
-
+	private ModRecipes() {
 	}
 
-	private static ResourceLocation path(String name) {
-		return new ResourceLocation(Wizardry.MODID, "recipe_" + name);
+	public static void register(RegisterEvent event) {
+		event.register(Registries.RECIPE_SERIALIZER, helper -> {
+			helper.register(Wizardry.location("jam"), JAM);
+			helper.register(Wizardry.location("mount_pearl"), MOUNT_PEARL);
+			helper.register(Wizardry.location("unmount_pearl"), UNMOUNT_PEARL);
+			helper.register(Wizardry.location("mana_syringe"), MANA_SYRINGE);
+			helper.register(Wizardry.location("steroid_syringe"), STEROID_SYRINGE);
+		});
 	}
 }

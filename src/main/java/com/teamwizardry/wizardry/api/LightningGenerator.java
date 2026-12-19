@@ -1,10 +1,10 @@
 package com.teamwizardry.wizardry.api;
 
-import com.teamwizardry.librarianlib.features.math.interpolate.InterpFunction;
-import com.teamwizardry.librarianlib.features.math.interpolate.position.InterpLine;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.InterpFunction;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.position.InterpLine;
 import com.teamwizardry.wizardry.api.util.RandUtilSeed;
 import com.teamwizardry.wizardry.api.util.TreeNode;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -19,23 +19,23 @@ public class LightningGenerator
 	public static final float ANGLE_OFFSET_RADS = (float)Math.toRadians(ANGLE_OFFSET);
 	public static final int MAX_BRANCHES = 2;
 
-	public static TreeNode<Vec3d> generate(RandUtilSeed rand, Vec3d from, Vec3d to, double offshootRange)
+	public static TreeNode<Vec3> generate(RandUtilSeed rand, Vec3 from, Vec3 to, double offshootRange)
 	{
-		TreeNode<Vec3d> root = new TreeNode<>(from);
+		TreeNode<Vec3> root = new TreeNode<>(from);
 		
 		generateOffshoot(rand, root, to, offshootRange, MAX_BRANCHES);
 		
 		return root;
 	}
 	
-	private static TreeNode<Vec3d> generateOffshoot(RandUtilSeed rand, TreeNode<Vec3d> from, Vec3d to, double offshootRange, int numBranchesLeft)
+	private static TreeNode<Vec3> generateOffshoot(RandUtilSeed rand, TreeNode<Vec3> from, Vec3 to, double offshootRange, int numBranchesLeft)
 	{
 		if (numBranchesLeft < 0)
 			return from;
 		
-		TreeNode<Vec3d> bolt = from;
+		TreeNode<Vec3> bolt = from;
 
-		InterpFunction<Vec3d> interp = new InterpLine(from.getData(), to);
+		InterpFunction<Vec3> interp = new InterpLine(from.getData(), to);
 		ArrayList<Float> points = new ArrayList<>();
 
 		double dist = to.subtract(from.getData()).length();
@@ -50,13 +50,14 @@ public class LightningGenerator
 		{
 			float pitchOff = rand.nextFloat(-ANGLE_OFFSET_RADS, ANGLE_OFFSET_RADS);
 			float yawOff = rand.nextFloat(-ANGLE_OFFSET_RADS, ANGLE_OFFSET_RADS);
-			Vec3d newPoint = interp.get(point);
+			Vec3 newPoint = interp.get(point);
 			
-			Vec3d diff = newPoint.subtract(bolt.getData());
-			Vec3d norm = diff.normalize();
-			Vec3d dir = norm.rotatePitch(pitchOff).rotateYaw(yawOff).normalize();
+			Vec3 diff = newPoint.subtract(bolt.getData());
+			if (diff.lengthSqr() < 1e-6) continue;
+			Vec3 norm = diff.normalize();
+			Vec3 dir = norm.xRot(pitchOff).yRot(yawOff).normalize();
 			
-			newPoint = dir.scale(norm.dotProduct(diff) / norm.dotProduct(dir)).add(bolt.getData());
+			newPoint = dir.scale(norm.dot(diff) / norm.dot(dir)).add(bolt.getData());
 			
 			bolt = bolt.addChild(new TreeNode<>(newPoint));
 			while (rand.nextInt(10) == 0)
@@ -64,7 +65,7 @@ public class LightningGenerator
 				double scale = rand.nextDouble(offshootRange/2, offshootRange);
 				float pitch = rand.nextFloat(ANGLE_OFFSET_RADS/2, 3*ANGLE_OFFSET_RADS/2) * (rand.nextBoolean() ? 1 : -1);
 				float yaw = rand.nextFloat(ANGLE_OFFSET_RADS/2, 3*ANGLE_OFFSET_RADS/2) * (rand.nextBoolean() ? 1 : -1);
-				Vec3d newTo = bolt.getData().subtract(from.getData()).rotatePitch(pitch).rotateYaw(yaw).normalize().scale(scale).add(bolt.getData());
+				Vec3 newTo = bolt.getData().subtract(from.getData()).xRot(pitch).yRot(yaw).normalize().scale(scale).add(bolt.getData());
 				LightningGenerator.generateOffshoot(rand, bolt, newTo, scale, numBranchesLeft-1);
 			}
 		}

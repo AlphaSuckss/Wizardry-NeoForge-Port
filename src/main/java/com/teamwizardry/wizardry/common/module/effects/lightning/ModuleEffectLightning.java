@@ -1,6 +1,5 @@
 package com.teamwizardry.wizardry.common.module.effects.lightning;
 
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
 import com.teamwizardry.wizardry.api.LightningGenerator;
 import com.teamwizardry.wizardry.api.spell.SpellData;
 import com.teamwizardry.wizardry.api.spell.SpellRing;
@@ -20,21 +19,20 @@ import com.teamwizardry.wizardry.common.core.LightningTracker;
 import com.teamwizardry.wizardry.common.entity.projectile.EntityLightningProjectile;
 import com.teamwizardry.wizardry.common.network.PacketRenderLightningBolt;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.network.NetworkRegistry;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import com.teamwizardry.wizardry.lib.features.network.NetworkRegistry;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
+import net.minecraft.core.BlockPos;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.HashSet;
 
@@ -51,22 +49,22 @@ public class ModuleEffectLightning implements IModuleEffect {
 	}
 
 	@ModuleOverride("shape_touch_render")
-	public boolean onRenderTouch(World world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
+	public boolean onRenderTouch(Level world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
 		return true;
 	}
 
 	@ModuleOverride("shape_projectile_render")
-	public boolean onRenderProjectile(World world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
+	public boolean onRenderProjectile(Level world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
 		return true;
 	}
 
 	@ModuleOverride("shape_cone_render")
-	public boolean onRenderCone(World world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
+	public boolean onRenderCone(Level world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
 		return true;
 	}
 
 	@ModuleOverride("shape_beam_render")
-	public boolean onRenderBeam(World world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
+	public boolean onRenderBeam(Level world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
 		return true;
 	}
 
@@ -76,21 +74,27 @@ public class ModuleEffectLightning implements IModuleEffect {
 		return new String[]{"modifier_extend_range", "modifier_increase_potency", "modifier_extend_time"};
 	}
 
-	public static void doLightning(long seed, World world, Entity caster, Vec3d from, Vec3d to, double offshootRange, double potency, double duration) {
+	public static void doLightning(long seed, Level world, Entity caster, Vec3 from, Vec3 to, double offshootRange, double potency, double duration) {
 		RandUtilSeed rand = new RandUtilSeed(seed);
-		ArrayList<Vec3d> points = new ArrayList<>();
+		ArrayList<Vec3> points = new ArrayList<>();
 		LightningGenerator.generate(rand, from, to, offshootRange).forEach(points::add);
 
-		world.playSound(null, new BlockPos(to), ModSounds.LIGHTNING, CommonProxy.SoundCategory_WizardryGeneral, 0.1f, RandUtil.nextFloat(1, 1.5f));
-		world.playSound(null, new BlockPos(from), ModSounds.LIGHTNING, CommonProxy.SoundCategory_WizardryGeneral, 0.1f, RandUtil.nextFloat(1, 1.5f));
+		world.playSound(null, BlockPos.containing(to), ModSounds.LIGHTNING, SoundSource.NEUTRAL, 0.1f, RandUtil.nextFloat(1, 1.5f));
+		world.playSound(null, BlockPos.containing(from), ModSounds.LIGHTNING, SoundSource.NEUTRAL, 0.1f, RandUtil.nextFloat(1, 1.5f));
 
 		HashSet<BlockPos> positions = new HashSet<>();
-		for (Vec3d point : points)
-			positions.add(new BlockPos(point));
+		for (Vec3 point : points)
+			positions.add(BlockPos.containing(point));
 
-		HashSet<EntityLivingBase> entities = new HashSet<>();
-		for (BlockPos position : positions)
-			entities.addAll(world.getEntitiesWithinAABB(EntityLivingBase.class, new AxisAlignedBB(position).contract(0.2, 0.2, 0.2)));
+		HashSet<LivingEntity> entities = new HashSet<>();
+		AABB all = new AABB(from, to);
+		for (Vec3 point : points) all = all.minmax(new AABB(point, point));
+		for (LivingEntity entity : world.getEntitiesOfClass(LivingEntity.class, all.inflate(1)))
+			for (BlockPos position : BlockPos.betweenClosed(BlockPos.containing(entity.getBoundingBox().getMinPosition()), BlockPos.containing(entity.getBoundingBox().getMaxPosition())))
+				if (positions.contains(position) && entity.getBoundingBox().intersects(new AABB(position).contract(0.2, 0.2, 0.2))) {
+					entities.add(entity);
+					break;
+				}
 		if (caster != null) entities.remove(caster);
 
 		for (Entity entity : entities)
@@ -99,22 +103,22 @@ public class ModuleEffectLightning implements IModuleEffect {
 		doLightningRender(seed, world, from, to, offshootRange);
 	}
 
-	public static void doLightningRender(long seed, World world, Vec3d from, Vec3d to, double offshootRange) {
+	public static void doLightningRender(long seed, Level world, Vec3 from, Vec3 to, double offshootRange) {
 		PacketHandler.NETWORK.sendToAllAround(new PacketRenderLightningBolt(seed, from, to, offshootRange),
-				new NetworkRegistry.TargetPoint(world.provider.getDimension(), from.x, from.y, from.z, 256));
+				new NetworkRegistry.TargetPoint(world, from.x, from.y, from.z, 256));
 	}
 
 	@ModuleOverride("shape_self_run")
-	public void onRunSelf(@ContextSuper ModuleOverrideSuper ovdSuper, World world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
+	public void onRunSelf(@ContextSuper ModuleOverrideSuper ovdSuper, Level world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
 		if (ovdSuper.hasSuper())
 			ovdSuper.invoke(true, world, data, shape);
 
 
-		if (world.isRemote) return;
+		if (world.isClientSide) return;
 
 		Entity caster = data.getCaster(world);
 		if (caster == null) return;
-		Vec3d origin = data.getOrigin(world);
+		Vec3 origin = data.getOrigin(world);
 		if (origin == null) return;
 
 		if (!childRing.taxCaster(world, data, true)) return;
@@ -126,18 +130,18 @@ public class ModuleEffectLightning implements IModuleEffect {
 		RandUtilSeed rand = new RandUtilSeed(RandUtil.nextLong(100, 100000));
 		float pitch = rand.nextFloat(-45, 45);
 		float yaw = rand.nextFloat(0, 360);
-		doLightning(rand.nextLong(100, 100000), world, caster, origin, Vec3d.fromPitchYaw(pitch, yaw).normalize().scale(range).add(origin), range, potency, duration);
+		doLightning(rand.nextLong(100, 100000), world, caster, origin, Vec3.directionFromRotation(pitch, yaw).normalize().scale(range).add(origin), range, potency, duration);
 	}
 
 	@ModuleOverride("shape_touch_run")
-	public void onRunTouch(@ContextSuper ModuleOverrideSuper ovdSuper, World world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
+	public void onRunTouch(@ContextSuper ModuleOverrideSuper ovdSuper, Level world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
 		if (ovdSuper.hasSuper())
 			ovdSuper.invoke(true, world, data, shape);
 
 
-		Vec3d look = data.getData(LOOK);
+		Vec3 look = data.getData(LOOK);
 		Entity caster = data.getCaster(world);
-		Vec3d origin = data.getOriginWithFallback(world);
+		Vec3 origin = data.getOriginWithFallback(world);
 		if (look == null || caster == null || origin == null) return;
 
 		if (!childRing.taxCaster(world, data, true)) return;
@@ -146,25 +150,25 @@ public class ModuleEffectLightning implements IModuleEffect {
 		double potency = childRing.getAttributeValue(world, AttributeRegistry.POTENCY, data);
 		double duration = childRing.getAttributeValue(world, AttributeRegistry.DURATION, data);
 
-		RayTraceResult trace = new RayTrace(world, look, origin,
-				caster instanceof EntityLivingBase ? ((EntityLivingBase) caster).getEntityAttribute(EntityPlayer.REACH_DISTANCE).getAttributeValue() : 5)
+		HitResult trace = new RayTrace(world, look, origin,
+				RayTrace.reach(caster))
 				.setEntityFilter(input -> input != caster)
 				.setReturnLastUncollidableBlock(true)
 				.setIgnoreBlocksWithoutBoundingBoxes(true)
 				.trace();
 
-		doLightning(RandUtil.nextLong(100, 100000), world, caster, origin, trace.hitVec, range, potency, duration);
+		doLightning(RandUtil.nextLong(100, 100000), world, caster, origin, trace.getLocation(), range, potency, duration);
 	}
 
 	@ModuleOverride("shape_projectile_run")
-	public boolean onRunProjectile(@ContextSuper ModuleOverrideSuper ovdSuper, World world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
+	public boolean onRunProjectile(@ContextSuper ModuleOverrideSuper ovdSuper, Level world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
 		if (ovdSuper.hasSuper())
 			ovdSuper.invoke(true, world, data, shape);
 
 
-		if (world.isRemote) return true;
+		if (world.isClientSide) return true;
 
-		Vec3d origin = data.getOriginWithFallback(world);
+		Vec3 origin = data.getOriginWithFallback(world);
 		if (origin == null) return true;
 
 		if (!childRing.taxCaster(world, data, true)) return true;
@@ -173,23 +177,23 @@ public class ModuleEffectLightning implements IModuleEffect {
 		double speed = shape.getAttributeValue(world, AttributeRegistry.SPEED, data);
 
 		EntityLightningProjectile proj = new EntityLightningProjectile(world, shape, childRing, data, (float) dist, (float) speed, (float) 0.1);
-		proj.setPosition(origin.x, origin.y, origin.z);
-		world.spawnEntity(proj);
+		proj.setPos(origin.x, origin.y, origin.z);
+		world.addFreshEntity(proj);
 
 		return true;
 	}
 
 	@ModuleOverride("shape_beam_run")
-	public void onRunBeam(@ContextSuper ModuleOverrideSuper ovdSuper, World world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
+	public void onRunBeam(@ContextSuper ModuleOverrideSuper ovdSuper, Level world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
 		if (ovdSuper.hasSuper())
 			ovdSuper.invoke(true, world, data, shape);
 
 
-		if (world.isRemote) return;
+		if (world.isClientSide) return;
 		Entity caster = data.getCaster(world);
 		float yaw = data.getYaw();
 		float pitch = data.getPitch();
-		Vec3d origin = data.getOriginHand(world);
+		Vec3 origin = data.getOriginHand(world);
 
 		if (origin == null) return;
 
@@ -200,12 +204,12 @@ public class ModuleEffectLightning implements IModuleEffect {
 		double lightningDuration = childRing.getAttributeValue(world, AttributeRegistry.DURATION, data);
 		double beamRange = shape.getAttributeValue(world, AttributeRegistry.RANGE, data);
 
-		RayTraceResult traceResult = new RayTrace(world, PosUtils.vecFromRotations(pitch, yaw), origin, beamRange)
+		HitResult traceResult = new RayTrace(world, PosUtils.vecFromRotations(pitch, yaw), origin, beamRange)
 				.setSkipBlocks(true)
 				.setSkipEntities(true)
 				.trace();
 
-		doLightning(RandUtil.nextLong(100, 100000), world, caster, origin, traceResult.hitVec, lightningRange, lightningPotency, lightningDuration);
+		doLightning(RandUtil.nextLong(100, 100000), world, caster, origin, traceResult.getLocation(), lightningRange, lightningPotency, lightningDuration);
 	}
 
 	@ModuleOverride("generic_chargeup_time")
@@ -214,14 +218,14 @@ public class ModuleEffectLightning implements IModuleEffect {
 	}
 
 	@ModuleOverride("shape_cone_run")
-	public void onRunCone(@ContextSuper ModuleOverrideSuper ovdSuper, World world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
+	public void onRunCone(@ContextSuper ModuleOverrideSuper ovdSuper, Level world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
 		if (ovdSuper.hasSuper())
 			ovdSuper.invoke(true, world, data, shape);
 
 
 		float yaw = data.getYaw();
 		float pitch = data.getPitch();
-		Vec3d origin = data.getOriginHand(world);
+		Vec3 origin = data.getOriginHand(world);
 		Entity caster = data.getCaster(world);
 
 		if (origin == null) return;
@@ -239,18 +243,18 @@ public class ModuleEffectLightning implements IModuleEffect {
 		float newPitch = pitch + rand.nextFloat(-angle, angle);
 		float newYaw = yaw + rand.nextFloat(-angle, angle);
 
-		Vec3d to = Vec3d.fromPitchYaw(newPitch, newYaw).normalize().scale(coneRange).add(origin);
+		Vec3 to = Vec3.directionFromRotation(newPitch, newYaw).normalize().scale(coneRange).add(origin);
 		doLightning(rand.nextLong(100, 100000), world, caster, origin, to, lightningRange, lightningPotency, lightningDuration);
 	}
 
 	@ModuleOverride("shape_zone_run")
-	public boolean onRunZone(@ContextSuper ModuleOverrideSuper ovdSuper, World world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
+	public boolean onRunZone(@ContextSuper ModuleOverrideSuper ovdSuper, Level world, SpellData data, SpellRing shape, @ContextRing SpellRing childRing) {
 		if (ovdSuper.hasSuper())
 			ovdSuper.invoke(true, world, data, shape);
 
 
 		Entity caster = data.getCaster(world);
-		Vec3d targetPos = data.getTargetWithFallback(world);
+		Vec3 targetPos = data.getTargetWithFallback(world);
 
 		if (targetPos == null) return true;
 
@@ -262,30 +266,30 @@ public class ModuleEffectLightning implements IModuleEffect {
 		double zoneAoE = shape.getAttributeValue(world, AttributeRegistry.AREA, data);
 		double zoneRange = shape.getAttributeValue(world, AttributeRegistry.RANGE, data);
 
-		Vec3d min = targetPos.subtract(zoneAoE / 2, zoneRange / 2, zoneAoE / 2);
-		Vec3d max = targetPos.add(zoneAoE / 2, zoneRange / 2, zoneAoE / 2);
+		Vec3 min = targetPos.subtract(zoneAoE / 2, zoneRange / 2, zoneAoE / 2);
+		Vec3 max = targetPos.add(zoneAoE / 2, zoneRange / 2, zoneAoE / 2);
 
 		RandUtilSeed rand = new RandUtilSeed(RandUtil.nextLong(100, 100000));
 
-		Vec3d from = new Vec3d(rand.nextDouble(min.x, max.x), rand.nextDouble(min.y, max.y), rand.nextDouble(min.z, max.z));
+		Vec3 from = new Vec3(rand.nextDouble(min.x, max.x), rand.nextDouble(min.y, max.y), rand.nextDouble(min.z, max.z));
 		float pitch = (float) (180 * Math.asin(2 * rand.nextDouble() - 1) / Math.PI);
 		float yaw = (float) rand.nextDouble(360);
 
-		Vec3d to = Vec3d.fromPitchYaw(pitch, yaw).normalize().scale(lightningRange).add(from);
+		Vec3 to = Vec3.directionFromRotation(pitch, yaw).normalize().scale(lightningRange).add(from);
 
 		doLightning(rand.nextLong(100, 100000), world, caster, from, to, lightningRange, lightningPotency, lightningDuration);
 		return true;
 	}
 
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @ContextRing @Nonnull SpellRing spellRing) {
+	public boolean run(Level world, ModuleInstanceEffect instance, SpellData spell, @ContextRing SpellRing spellRing) {
 		// NO-OP, should always be overriding a shape
 		return true;
 	}
 
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @ContextRing @Nonnull SpellRing spellRing) {
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceEffect instance, SpellData spell, @ContextRing SpellRing spellRing) {
 		// NO-OP, should always be overriding a shape
 	}
 }

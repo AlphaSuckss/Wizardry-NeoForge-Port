@@ -1,62 +1,40 @@
 package com.teamwizardry.wizardry.common.network;
 
-import com.teamwizardry.librarianlib.features.autoregister.PacketRegister;
-import com.teamwizardry.librarianlib.features.network.PacketBase;
-import com.teamwizardry.librarianlib.features.saving.Save;
 import com.teamwizardry.wizardry.api.spell.CommonWorktableModule;
 import com.teamwizardry.wizardry.common.tile.TileMagiciansWorktable;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.FMLCommonHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-import net.minecraftforge.fml.relauncher.Side;
+import com.teamwizardry.wizardry.lib.features.network.MessageContext;
+import com.teamwizardry.wizardry.lib.features.network.PacketBase;
+import com.teamwizardry.wizardry.lib.features.saving.Save;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.server.level.ServerPlayer;
 
-import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.Set;
 
-/**
- * Created by Demoniaque.
- */
-@PacketRegister(Side.SERVER)
+/** Sends the spell on the table to the server, which keeps it in the table. */
 public class PacketSyncWorktable extends PacketBase {
-
 	@Save
-	public NBTTagList commonModules;
-	@Save
-	private int world;
+	public ListTag commonModules;
 	@Save
 	private BlockPos pos;
 
 	public PacketSyncWorktable() {
 	}
 
-	public PacketSyncWorktable(int world, BlockPos pos, Set<CommonWorktableModule> commonModules) {
-		this.world = world;
+	public PacketSyncWorktable(BlockPos pos, @Nullable Set<CommonWorktableModule> commonModules) {
 		this.pos = pos;
 		if (commonModules == null) return;
-
-		NBTTagList compiledList = new NBTTagList();
-		for (CommonWorktableModule commonModule : commonModules) {
-			compiledList.appendTag(commonModule.serializeNBT());
-		}
-		this.commonModules = compiledList;
+		this.commonModules = new ListTag();
+		for (CommonWorktableModule commonModule : commonModules) this.commonModules.add(commonModule.serializeNBT());
 	}
 
 	@Override
-	public void handle(@Nonnull MessageContext messageContext) {
-		World world = FMLCommonHandler.instance().getMinecraftServerInstance().getWorld(this.world);
-
-		TileEntity entity = world.getTileEntity(pos);
-		if (entity instanceof TileMagiciansWorktable) {
-			((TileMagiciansWorktable) entity).setCommonModules(commonModules);
-
-			BlockPos sister = ((TileMagiciansWorktable) entity).linkedTable;
-			TileEntity sisterTile = world.getTileEntity(sister);
-			if (sisterTile instanceof TileMagiciansWorktable) {
-				((TileMagiciansWorktable) sisterTile).setCommonModules(commonModules);
-			}
-		}
+	public void handle(MessageContext ctx) {
+		ServerPlayer player = ctx.getServerHandler().player();
+		if (pos == null || !player.canInteractWithBlock(pos, 8) || !(player.level().getBlockEntity(pos) instanceof TileMagiciansWorktable table)) return;
+		ListTag modules = CommonWorktableModule.clean(commonModules);
+		table.setCommonModules(modules);
+		if (table.linkedTable != null && player.level().getBlockEntity(table.linkedTable) instanceof TileMagiciansWorktable sister) sister.setCommonModules(modules.copy());
 	}
 }

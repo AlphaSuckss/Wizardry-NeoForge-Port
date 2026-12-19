@@ -1,13 +1,12 @@
 package com.teamwizardry.wizardry.api.spell.module;
 
-import com.teamwizardry.librarianlib.core.LibrarianLib;
+import com.teamwizardry.wizardry.lib.core.LibrarianLib;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRange;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry.Attribute;
 import com.teamwizardry.wizardry.api.util.DefaultHashMap;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.ResourceLocation;
 
-import javax.annotation.Nonnull;
 import java.awt.*;
 
 public class ModuleInstanceModifier extends ModuleInstance {
@@ -17,7 +16,6 @@ public class ModuleInstanceModifier extends ModuleInstance {
 		super(moduleClass, createdByFactory, subModuleID, icon, itemStack, primaryColor, secondaryColor, attributeRanges);
 	}
 
-	@Nonnull
 	@Override
 	public ModuleType getModuleType() {
 		return ModuleType.MODIFIER;

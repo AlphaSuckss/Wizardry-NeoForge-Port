@@ -1,6 +1,8 @@
 package com.teamwizardry.wizardry.api.spell;
 
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
+import java.util.Map;
+import net.minecraft.world.item.component.CustomData;
+import com.google.common.collect.MapMaker;
 import com.teamwizardry.wizardry.api.NBTConstants;
 import com.teamwizardry.wizardry.api.item.BaublesSupport;
 import com.teamwizardry.wizardry.api.item.INacreProduct;
@@ -8,18 +10,20 @@ import com.teamwizardry.wizardry.api.spell.module.ModuleInstance;
 import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceModifier;
 import com.teamwizardry.wizardry.api.util.ColorUtils;
 import com.teamwizardry.wizardry.init.ModItems;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.nbt.NBTTagString;
-import net.minecraft.world.World;
+import com.teamwizardry.wizardry.lib.features.base.item.ItemMod;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.awt.*;
 import java.util.ArrayDeque;
@@ -33,24 +37,20 @@ public class SpellUtils {
 	public final static Item CODE_LINE_BREAK = ModItems.DEVIL_DUST;
 
 	public static void copySpell(ItemStack from, ItemStack to) {
-		NBTTagList spell = getSpell(from);
+		ListTag spell = getSpell(from);
 		if (spell == null) return;
 
 		if (to.getItem() instanceof INacreProduct && from.getItem() instanceof INacreProduct) {
 			NBTHelper.setFloat(to, NBTConstants.NBT.RAND, NBTHelper.getFloat(from, NBTConstants.NBT.RAND, -1));
 		}
 		
-		if (from.hasDisplayName())
-		{
-		    to.setStackDisplayName(from.getDisplayName());
-		    from.clearCustomName();
-		}
+		if (from.has(DataComponents.CUSTOM_NAME)) to.set(DataComponents.CUSTOM_NAME, from.get(DataComponents.CUSTOM_NAME));
 
 		infuseSpell(to, spell);
 	}
 
 	public static void transferSpell(ItemStack from, ItemStack to) {
-		NBTTagList spell = uninfuseSpell(from);
+		ListTag spell = uninfuseSpell(from);
 		if (spell == null) return;
 
 		if (to.getItem() instanceof INacreProduct.INacreDecayProduct && from.getItem() instanceof INacreProduct.INacreDecayProduct) {
@@ -61,26 +61,26 @@ public class SpellUtils {
 	}
 
 	@Nullable
-	public static NBTTagList getSpell(ItemStack spellHolder) {
+	public static ListTag getSpell(ItemStack spellHolder) {
 		if (NBTHelper.hasNBTEntry(spellHolder, NBTConstants.NBT.SPELL)) {
-			return NBTHelper.getList(spellHolder, NBTConstants.NBT.SPELL, net.minecraftforge.common.util.Constants.NBT.TAG_COMPOUND);
+			return NBTHelper.getList(spellHolder, NBTConstants.NBT.SPELL, Tag.TAG_COMPOUND);
 		}
 
 		return null;
 	}
 
-	public static void infuseSpell(ItemStack toInfuse, NBTTagList spell) {
+	public static void infuseSpell(ItemStack toInfuse, ListTag spell) {
 		NBTHelper.setBoolean(toInfuse, "infused", true);
 		NBTHelper.setList(toInfuse, NBTConstants.NBT.SPELL, spell);
 	}
 
 	@Nullable
-	public static NBTTagList uninfuseSpell(ItemStack toUninfuse) {
+	public static ListTag uninfuseSpell(ItemStack toUninfuse) {
 		if (NBTHelper.hasNBTEntry(toUninfuse, "infused"))
 			NBTHelper.removeNBTEntry(toUninfuse, "infused");
 
 		if (NBTHelper.hasNBTEntry(toUninfuse, NBTConstants.NBT.SPELL)) {
-			NBTTagList spell = NBTHelper.getList(toUninfuse, NBTConstants.NBT.SPELL, net.minecraftforge.common.util.Constants.NBT.TAG_COMPOUND);
+			ListTag spell = NBTHelper.getList(toUninfuse, NBTConstants.NBT.SPELL, Tag.TAG_COMPOUND);
 			NBTHelper.removeNBTEntry(toUninfuse, NBTConstants.NBT.SPELL);
 
 			return spell;
@@ -92,11 +92,11 @@ public class SpellUtils {
 	public static Color getAverageSpellColor(List<SpellRing> spellChains) {
 		List<Color> colorSet = new ArrayList<>();
 
-		NBTTagList list = new NBTTagList();
+		ListTag list = new ListTag();
 		for (SpellRing spellRing : spellChains) {
 			colorSet.add(spellRing.getPrimaryColor());
 			//colorSet.add(spellRing.getSecondaryColor());
-			list.appendTag(spellRing.serializeNBT());
+			list.add(spellRing.serializeNBT());
 		}
 
 		if (colorSet.size() == 1) return colorSet.get(0);
@@ -115,11 +115,11 @@ public class SpellUtils {
 		return lastColor;
 	}
 
-	public static void runSpell(@Nonnull World world, @Nonnull ItemStack spellHolder, @Nonnull SpellData data) {
-		if (world.isRemote) return;
+	public static void runSpell(Level world, ItemStack spellHolder, SpellData data) {
+		if (world.isClientSide) return;
 
 		Entity caster = data.getCaster(world);
-		if (caster instanceof EntityLivingBase && BaublesSupport.getItem((EntityLivingBase) caster, ModItems.CREATIVE_HALO, ModItems.FAKE_HALO, ModItems.REAL_HALO).isEmpty())
+		if (caster instanceof LivingEntity && !BaublesSupport.hasHalo((LivingEntity) caster))
 			return;
 
 		for (SpellRing spellRing : getSpellChains(spellHolder)) {
@@ -127,11 +127,11 @@ public class SpellUtils {
 		}
 	}
 
-	public static void runSpell(@Nonnull World world, @Nonnull List<SpellRing> chains, @Nonnull SpellData data) {
-		if (world.isRemote) return;
+	public static void runSpell(Level world, List<SpellRing> chains, SpellData data) {
+		if (world.isClientSide) return;
 
 		Entity caster = data.getCaster(world);
-		if ((data.getData(SpellData.DefaultKeys.CAPABILITY) == null) || (caster instanceof EntityPlayer && BaublesSupport.getItem((EntityLivingBase) caster, ModItems.CREATIVE_HALO, ModItems.FAKE_HALO, ModItems.REAL_HALO).isEmpty()))
+		if ((data.getData(SpellData.DefaultKeys.CAPABILITY) == null) || (caster instanceof Player && !BaublesSupport.hasHalo((LivingEntity) caster)))
 			return;
 
 		for (SpellRing spellRing : chains) {
@@ -147,25 +147,28 @@ public class SpellUtils {
 	 * @param spellHolder The ItemStack containing the spells.
 	 * @return List with all spellData ring heads in the stack.
 	 */
-	public static List<SpellRing> getSpellChains(@Nonnull ItemStack spellHolder) {
-		List<SpellRing> rings = new ArrayList<>();
-
-		NBTTagList list = NBTHelper.getList(spellHolder, NBTConstants.NBT.SPELL, net.minecraftforge.common.util.Constants.NBT.TAG_COMPOUND);
-		if (list == null) return rings;
-
-		return getSpellChains(list);
+	public static List<SpellRing> getSpellChains(ItemStack spellHolder) {
+		CustomData data = spellHolder.get(DataComponents.CUSTOM_DATA);
+		if (data == null) return List.of();
+		return CHAINS.computeIfAbsent(data, key -> {
+			ListTag list = NBTHelper.getList(spellHolder, NBTConstants.NBT.SPELL, Tag.TAG_COMPOUND);
+			return list == null ? List.of() : List.copyOf(getSpellChains(list));
+		});
 	}
+
+	/** The spells of the items in use. The data of an item is never changed, only replaced. The keys are compared by identity. */
+	private static final Map<CustomData, List<SpellRing>> CHAINS = new MapMaker().weakKeys().makeMap();
 
 	/**
 	 * Gets all spellData ring heads (containing children inside of each).
 	 *
-	 * @param list NBTTagList where each tag contains a whole SpellRing chain.
+	 * @param list ListTag where each tag contains a whole SpellRing chain.
 	 * @return List with the spellData ring heads.
 	 */
-	public static List<SpellRing> getSpellChains(@Nonnull NBTTagList list) {
+	public static List<SpellRing> getSpellChains(ListTag list) {
 		ArrayList<SpellRing> rings = new ArrayList<>();
-		for (int i = 0; i < list.tagCount(); i++) {
-			NBTTagCompound compound = list.getCompoundTagAt(i);
+		for (int i = 0; i < list.size(); i++) {
+			CompoundTag compound = list.getCompound(i);
 			SpellRing ring = SpellRing.deserializeRing(compound);
 			if (ring == null) continue;
 			rings.add(ring);
@@ -173,14 +176,14 @@ public class SpellUtils {
 		return rings;
 	}
 
-	public static List<List<ModuleInstance>> deserializeModuleList(@Nonnull NBTTagList list) {
+	public static List<List<ModuleInstance>> deserializeModuleList(ListTag list) {
 		List<List<ModuleInstance>> modules = new ArrayList<>();
 		List<ModuleInstance> moduleList = new ArrayList<>();
-		for (int i = 0; i < list.tagCount(); i++) {
-			NBTBase base = list.get(i);
-			if (!(base instanceof NBTTagString)) continue;
-			NBTTagString string = (NBTTagString) base;
-			if (string.isEmpty()) {
+		for (int i = 0; i < list.size(); i++) {
+			Tag base = list.get(i);
+			if (!(base instanceof StringTag)) continue;
+			StringTag string = (StringTag) base;
+			if (string.getAsString().isEmpty()) {
 				if (!moduleList.isEmpty())
 					modules.add(moduleList);
 				moduleList = new ArrayList<>();
@@ -208,7 +211,7 @@ public class SpellUtils {
 				ItemStack last = items.peekLast();
 				if (last == null)
 					items.add(stack.copy());
-				else if (items.peekLast().isItemEqual(stack))
+				else if (ItemMod.getVariant(last) == ItemMod.getVariant(stack) && last.is(stack.getItem()))
 					last.grow(stack.getCount());
 				else
 					items.add(stack.copy());
@@ -244,7 +247,7 @@ public class SpellUtils {
 	 * @param spellRing The SpellRing to uncompress.
 	 * @return List with all spellData rings that exist in the spellRing including itself.
 	 */
-	public static List<SpellRing> getAllSpellRings(@Nonnull SpellRing spellRing) {
+	public static List<SpellRing> getAllSpellRings(SpellRing spellRing) {
 		List<SpellRing> rings = new ArrayList<>();
 		SpellRing tempSpellRing = spellRing;
 		while (tempSpellRing != null) {
@@ -261,7 +264,7 @@ public class SpellUtils {
 	 * @param spellHolder The ItemStack containing the spellData.
 	 * @return List with all spellData rings that exist in the stack.
 	 */
-	public static List<SpellRing> getAllSpellRings(@Nonnull ItemStack spellHolder) {
+	public static List<SpellRing> getAllSpellRings(ItemStack spellHolder) {
 		List<SpellRing> rings = new ArrayList<>();
 		List<SpellRing> heads = getSpellChains(spellHolder);
 		for (SpellRing spellRing : heads) {

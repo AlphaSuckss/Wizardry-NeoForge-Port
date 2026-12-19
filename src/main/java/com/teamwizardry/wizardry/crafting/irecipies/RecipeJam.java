@@ -1,93 +1,48 @@
 package com.teamwizardry.wizardry.crafting.irecipies;
 
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
 import com.teamwizardry.wizardry.api.NBTConstants;
 import com.teamwizardry.wizardry.init.ModItems;
-import net.minecraft.init.Items;
-import net.minecraft.inventory.InventoryCrafting;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.crafting.IRecipe;
-import net.minecraft.util.NonNullList;
-import net.minecraft.world.World;
-import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.registries.IForgeRegistryEntry;
+import com.teamwizardry.wizardry.init.ModRecipes;
+import com.teamwizardry.wizardry.lib.features.base.item.ItemMod;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.NonNullList;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.level.Level;
 
-import javax.annotation.Nonnull;
-
-/**
- * Created by Demoniaque on 8/30/2016.
- */
-public class RecipeJam extends IForgeRegistryEntry.Impl<IRecipe> implements IRecipe {
-
-	@Override
-	public boolean matches(@Nonnull InventoryCrafting inv, @Nonnull World worldIn) {
-		boolean foundJar = false;
-		boolean foundSword = false;
-
-		for (int i = 0; i < inv.getSizeInventory(); i++) {
-			ItemStack stack = inv.getStackInSlot(i);
-			if (stack.getItem() == ModItems.JAR_ITEM) {
-				if (stack.getItemDamage() == 2)
-					foundJar = true;
-
-			} else if (stack.getItem() == Items.GOLDEN_SWORD)
-				foundSword = true;
-		}
-		return foundJar && foundSword;
+public class RecipeJam extends SpecialRecipe {
+	public RecipeJam(CraftingBookCategory category) {
+		super(category);
 	}
 
 	@Override
-	@Nonnull
-	public ItemStack getCraftingResult(@Nonnull InventoryCrafting inv) {
-		ItemStack jar = ItemStack.EMPTY;
+	public boolean matches(CraftingInput inv, Level world) {
+		return isExactly(inv, is(ModItems.JAR_ITEM, 2), is(Items.GOLDEN_SWORD));
+	}
 
-		for (int i = 0; i < inv.getSizeInventory(); i++) {
-			ItemStack stack = inv.getStackInSlot(i);
-			if (stack.getItem() == ModItems.JAR_ITEM) {
-				if (stack.getItemDamage() == 2)
-					jar = stack;
-			}
-		}
-
-		if (jar.isEmpty()) return ItemStack.EMPTY;
-
-		ItemStack jamJar = new ItemStack(ModItems.JAR_ITEM);
-		NBTHelper.setInt(jamJar, NBTConstants.NBT.FAIRY_COLOR, NBTHelper.getInt(jar, NBTConstants.NBT.FAIRY_COLOR, 0xFFFFFF));
-		jamJar.setItemDamage(1);
-
+	@Override
+	public ItemStack assemble(CraftingInput inv, HolderLookup.Provider registries) {
+		ItemStack jamJar = ItemMod.stack(ModItems.JAR_ITEM, 1, 1);
+		NBTHelper.setInt(jamJar, NBTConstants.NBT.FAIRY_COLOR, NBTHelper.getInteger(NBTHelper.getCompound(find(inv, is(ModItems.JAR_ITEM)), "fairy"), "primary_color", 0xFFFFFF));
 		return jamJar;
 	}
 
 	@Override
-	public boolean canFit(int width, int height) {
-		return true;
+	public NonNullList<ItemStack> getRemainingItems(CraftingInput inv) {
+		return remaining(inv, stack -> {
+			if (!stack.is(Items.GOLDEN_SWORD) || stack.getDamageValue() + 1 >= stack.getMaxDamage()) return null;
+			ItemStack sword = stack.copyWithCount(1);
+			sword.setDamageValue(sword.getDamageValue() + 1);
+			return sword;
+		});
 	}
 
 	@Override
-	@Nonnull
-	public ItemStack getRecipeOutput() {
-		return ItemStack.EMPTY;
-	}
-
-	@Nonnull
-	@Override
-	public NonNullList<ItemStack> getRemainingItems(@Nonnull InventoryCrafting inv) {
-		NonNullList<ItemStack> remainingItems = ForgeHooks.defaultRecipeGetRemainingItems(inv);
-
-		ItemStack sword;
-		for (int i = 0; i < inv.getSizeInventory(); i++) {
-			ItemStack stack = inv.getStackInSlot(i);
-			if (stack.getItem() == Items.GOLDEN_SWORD) {
-				sword = stack.copy();
-				sword.setItemDamage(sword.getItemDamage() + 1);
-				if (sword.getItemDamage() > sword.getMaxDamage()) sword = null;
-				if (sword != null) {
-					remainingItems.set(i, sword);
-				}
-				break;
-			}
-		}
-
-		return remainingItems;
+	public RecipeSerializer<?> getSerializer() {
+		return ModRecipes.JAM;
 	}
 }

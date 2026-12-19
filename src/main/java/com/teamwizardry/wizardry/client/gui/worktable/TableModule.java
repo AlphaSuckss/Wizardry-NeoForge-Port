@@ -1,18 +1,5 @@
 package com.teamwizardry.wizardry.client.gui.worktable;
 
-import com.teamwizardry.librarianlib.core.LibrarianLib;
-import com.teamwizardry.librarianlib.core.client.ClientTickHandler;
-import com.teamwizardry.librarianlib.features.animator.Easing;
-import com.teamwizardry.librarianlib.features.animator.animations.BasicAnimation;
-import com.teamwizardry.librarianlib.features.eventbus.Event;
-import com.teamwizardry.librarianlib.features.gui.EnumMouseButton;
-import com.teamwizardry.librarianlib.features.gui.component.GuiComponent;
-import com.teamwizardry.librarianlib.features.gui.component.GuiComponentEvents;
-import com.teamwizardry.librarianlib.features.gui.components.ComponentVoid;
-import com.teamwizardry.librarianlib.features.gui.mixin.DragMixin;
-import com.teamwizardry.librarianlib.features.math.Vec2d;
-import com.teamwizardry.librarianlib.features.math.interpolate.position.InterpBezier2D;
-import com.teamwizardry.librarianlib.features.sprite.Sprite;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry;
 import com.teamwizardry.wizardry.api.spell.module.ModuleInstance;
@@ -20,22 +7,34 @@ import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceModifier;
 import com.teamwizardry.wizardry.api.spell.module.ModuleRegistry;
 import com.teamwizardry.wizardry.api.spell.module.ModuleType;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
+import com.teamwizardry.wizardry.lib.core.LibrarianLib;
+import com.teamwizardry.wizardry.lib.core.client.ClientTickHandler;
+import com.teamwizardry.wizardry.lib.features.animator.Easing;
+import com.teamwizardry.wizardry.lib.features.animator.animations.BasicAnimation;
+import com.teamwizardry.wizardry.lib.features.eventbus.Event;
+import com.teamwizardry.wizardry.lib.features.gui.EnumMouseButton;
+import com.teamwizardry.wizardry.lib.features.gui.component.GuiComponent;
+import com.teamwizardry.wizardry.lib.features.gui.component.GuiComponentEvents;
+import com.teamwizardry.wizardry.lib.features.gui.components.ComponentVoid;
+import com.teamwizardry.wizardry.lib.features.gui.mixin.DragMixin;
+import com.teamwizardry.wizardry.lib.features.math.Vec2d;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.position.InterpBezier2D;
+import com.teamwizardry.wizardry.lib.features.sprite.Sprite;
+import com.teamwizardry.wizardry.lib.gl.BufferBuilder;
+import com.teamwizardry.wizardry.lib.gl.DefaultVertexFormats;
+import com.teamwizardry.wizardry.lib.gl.GlStateManager;
+import com.teamwizardry.wizardry.lib.gl.Tessellator;
+import com.teamwizardry.wizardry.lib.gl.Text;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.entity.EntityPlayerSP;
-import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.text.TextFormatting;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import org.lwjgl.opengl.GL11;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.awt.*;
 import java.util.ArrayList;
@@ -52,9 +51,7 @@ public class TableModule extends GuiComponent {
 
 	private boolean errored = false;
 
-	@Nonnull
 	private final WorktableGui worktable;
-	@Nonnull
 	private final ModuleInstance module;
 	private final boolean draggable;
 	private final Sprite icon;
@@ -68,7 +65,7 @@ public class TableModule extends GuiComponent {
 	 */
 	private Vec2d initialPos;
 
-	public TableModule(@Nonnull WorktableGui worktable, @Nonnull ModuleInstance module, boolean draggable, boolean benign) {
+	public TableModule(WorktableGui worktable, ModuleInstance module, boolean draggable, boolean benign) {
 		super(0, 0, 16, 16);
 		this.worktable = worktable;
 		this.module = module;
@@ -90,8 +87,8 @@ public class TableModule extends GuiComponent {
 			BUS.hook(GuiComponentEvents.MouseDownEvent.class, (event) -> {
 				if (worktable.animationPlaying) return;
 				if (event.getButton() == EnumMouseButton.LEFT && getMouseOver()) {
-					EntityPlayerSP player = Minecraft.getMinecraft().player;
-					player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.BUTTON_CLICK_IN, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+					LocalPlayer player = Minecraft.getInstance().player;
+					player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BUTTON_CLICK_IN, SoundSource.NEUTRAL, 1f, 1f, false);
 
 					TableModule item = new TableModule(this.worktable, this.module, true, false);
 					item.setPos(paper.otherPosToThisContext(event.component, event.getMousePos()));
@@ -117,8 +114,8 @@ public class TableModule extends GuiComponent {
 				if (event.getButton() == EnumMouseButton.RIGHT) {
 					event.component.addTag("connecting");
 
-					EntityPlayerSP player = Minecraft.getMinecraft().player;
-					player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.POP, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+					LocalPlayer player = Minecraft.getInstance().player;
+					player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.POP, SoundSource.NEUTRAL, 1f, 1f, false);
 				}
 			});
 
@@ -151,15 +148,15 @@ public class TableModule extends GuiComponent {
 				if (event.getButton() == EnumMouseButton.LEFT && initialPos.squareDist(currentPos) < 0.1) {
 
 					if (worktable.selectedModule == this) {
-						EntityPlayerSP player = Minecraft.getMinecraft().player;
-						player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.BUTTON_CLICK_OUT, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+						LocalPlayer player = Minecraft.getInstance().player;
+						player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BUTTON_CLICK_OUT, SoundSource.NEUTRAL, 1f, 1f, false);
 
 						worktable.selectedModule = null;
 						deselect(this);
 
 					} else {
-						EntityPlayerSP player = Minecraft.getMinecraft().player;
-						player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.BUTTON_CLICK_IN, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+						LocalPlayer player = Minecraft.getInstance().player;
+						player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BUTTON_CLICK_IN, SoundSource.NEUTRAL, 1f, 1f, false);
 
 						if (worktable.selectedModule != null) {
 							unhoverOver(worktable.selectedModule);
@@ -194,8 +191,8 @@ public class TableModule extends GuiComponent {
 
 						if (worktable.selectedModule == this) worktable.selectedModule = null;
 
-						EntityPlayerSP player = Minecraft.getMinecraft().player;
-						player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.ZOOM, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+						LocalPlayer player = Minecraft.getInstance().player;
+						player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.ZOOM, SoundSource.NEUTRAL, 1f, 1f, false);
 
 						event.component.invalidate();
 
@@ -263,8 +260,8 @@ public class TableModule extends GuiComponent {
 								}
 							}
 
-							EntityPlayerSP player = Minecraft.getMinecraft().player;
-							player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.BELL_TING, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+							LocalPlayer player = Minecraft.getInstance().player;
+							player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BELL_TING, SoundSource.NEUTRAL, 1f, 1f, false);
 
 							worktable.setToastMessage("", Color.GREEN);
 							worktable.paper.BUS.fire(new ModuleUpdateEvent());
@@ -288,14 +285,14 @@ public class TableModule extends GuiComponent {
 				if (worktable.animationPlaying) return txt;
 				if (t.hasTag("connecting")) return txt;
 
-				txt.add(TextFormatting.GOLD + module.getReadableName());
-				if (GuiScreen.isShiftKeyDown()) {
-					txt.add(TextFormatting.GRAY + module.getDescription());
+				txt.add(ChatFormatting.GOLD + module.getReadableName());
+				if (Screen.hasShiftDown()) {
+					txt.add(ChatFormatting.GRAY + module.getDescription());
 					if (module.getAttributeRanges().keySet().stream().anyMatch(AttributeRegistry.Attribute::hasDetailedText))
-						if (GuiScreen.isCtrlKeyDown())
-							module.getDetailedInfo().forEach(info -> txt.add(TextFormatting.GRAY + info));
-						else txt.add(TextFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.misc.ctrl"));
-				} else txt.add(TextFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.misc.sneak"));
+						if (Screen.hasControlDown())
+							module.getDetailedInfo().forEach(info -> txt.add(ChatFormatting.GRAY + info));
+						else txt.add(ChatFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.misc.ctrl"));
+				} else txt.add(ChatFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.misc.sneak"));
 				return txt;
 			});
 
@@ -351,7 +348,6 @@ public class TableModule extends GuiComponent {
 	public static void drawWire(Vec2d start, Vec2d end, Color primary, Color secondary, float alpha) {
 		GlStateManager.pushMatrix();
 		GlStateManager.enableBlend();
-		GlStateManager.enableAlpha();
 		GlStateManager.disableCull();
 
 		GlStateManager.translate(0, 0, -10);
@@ -472,10 +468,9 @@ public class TableModule extends GuiComponent {
 	}
 
 	@Override
-	public void drawComponent(@NotNull Vec2d mousePos, float partialTicks) {
+	public void drawComponent(Vec2d mousePos, float partialTicks) {
 		super.drawComponent(mousePos, partialTicks);
 		GlStateManager.color(1f, 1f, 1f, 1f);
-		GlStateManager.enableAlpha();
 		GlStateManager.enableTexture2D();
 
 		Sprite plate;
@@ -526,8 +521,8 @@ public class TableModule extends GuiComponent {
 
 			// RENDER PLATE
 			{
-				float x = (getSize().getXf() / 2f - modSize.getXf() / 2f) + MathHelper.cos(angle) * radius;
-				float y = (getSize().getYf() / 2f - modSize.getYf() / 2f) + MathHelper.sin(angle) * radius;
+				float x = (getSize().getXf() / 2f - modSize.getXf() / 2f) + Mth.cos(angle) * radius;
+				float y = (getSize().getYf() / 2f - modSize.getYf() / 2f) + Mth.sin(angle) * radius;
 
 				GlStateManager.pushMatrix();
 				GlStateManager.translate(x, y, -10);
@@ -537,7 +532,7 @@ public class TableModule extends GuiComponent {
 
 				float modShrink = 4;
 
-				Sprite modICon = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/icons/" + modifier.getNBTKey() + ".png"));
+				Sprite modICon = new Sprite(Wizardry.location("textures/gui/worktable/icons/" + modifier.getNBTKey() + ".png"));
 				modICon.bind();
 				modICon.draw(0, modShrink / 2.0f, modShrink / 2.0f, modSize.getXf() - modShrink, modSize.getYf() - modShrink);
 
@@ -547,18 +542,18 @@ public class TableModule extends GuiComponent {
 
 			// RENDER TEXT
 			{
-				FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+				Font font = Minecraft.getInstance().font;
 				String txt = "x" + modifiers.get(modifier);
-				float txtWidth = font.getStringWidth(txt);
-				float txtHeight = font.FONT_HEIGHT;
+				float txtWidth = font.width(txt);
+				float txtHeight = font.lineHeight;
 
-				float x = (getSize().getXf() / 2f - txtWidth / 2f) + MathHelper.cos(angle) * textRadius;
-				float y = (getSize().getYf() / 2f - txtHeight / 2f) + MathHelper.sin(angle) * textRadius;
+				float x = (getSize().getXf() / 2f - txtWidth / 2f) + Mth.cos(angle) * textRadius;
+				float y = (getSize().getYf() / 2f - txtHeight / 2f) + Mth.sin(angle) * textRadius;
 
 				GlStateManager.pushMatrix();
 				GlStateManager.translate(x, y, -15);
 
-				font.drawString(txt, 0, 0, 0x000000);
+				Text.draw(txt, 0, 0, 0xFF000000);
 				GlStateManager.color(1f, 1f, 1f, 1f);
 
 				GlStateManager.translate(-x, -y, 15);
@@ -584,7 +579,6 @@ public class TableModule extends GuiComponent {
 		this.linksTo = linksTo;
 	}
 
-	@Nonnull
 	public WorktableGui getWorktable() {
 		return worktable;
 	}
@@ -593,7 +587,6 @@ public class TableModule extends GuiComponent {
 		return draggable;
 	}
 
-	@Nonnull
 	public ModuleInstance getModule() {
 		return module;
 	}

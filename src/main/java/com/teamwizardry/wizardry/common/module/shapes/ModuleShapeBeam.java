@@ -1,5 +1,6 @@
 package com.teamwizardry.wizardry.common.module.shapes;
 
+import java.util.UUID;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.ConfigValues;
 import com.teamwizardry.wizardry.api.spell.IContinuousModule;
@@ -16,21 +17,20 @@ import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.api.util.RayTrace;
 import com.teamwizardry.wizardry.api.util.RenderUtils;
 import com.teamwizardry.wizardry.client.fx.LibParticles;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
-import javax.annotation.Nonnull;
 import java.util.HashMap;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import static com.teamwizardry.wizardry.api.spell.SpellData.DefaultKeys.LOOK;
 
@@ -38,13 +38,18 @@ import static com.teamwizardry.wizardry.api.spell.SpellData.DefaultKeys.LOOK;
  * Created by Demoniaque.
  */
 @RegisterModule(ID="shape_beam")
-@Mod.EventBusSubscriber(modid = Wizardry.MODID)
 public class ModuleShapeBeam implements IModuleShape, IContinuousModule {
 
 	public static final String BEAM_OFFSET = "beam offset";
 	public static final String BEAM_CAST = "beam cast";
 
-	public static final HashMap<ItemStack, BeamTicker> beamTickMap = new HashMap<>();
+	/** By staff, and by the ring in it. */
+	private static final Map<ItemStack, Map<UUID, BeamTicker>> beamTickMap = new WeakHashMap<>();
+
+	/** The staff can be in either hand. */
+	private static ItemStack getStaff(LivingEntity caster) {
+		return caster.isUsingItem() ? caster.getUseItem() : caster.getMainHandItem();
+	}
 
 	/**
 	 * {@inheritDoc}
@@ -73,36 +78,24 @@ public class ModuleShapeBeam implements IModuleShape, IContinuousModule {
 	/**
 	 * {@inheritDoc}
 	 */
-	@SubscribeEvent
-	public static void tick(TickEvent.PlayerTickEvent event) {
-		if (event.phase != TickEvent.Phase.END) return;
-		if (event.side == Side.SERVER) return;
-
-		ItemStack stack = event.player.getHeldItemMainhand();
-		beamTickMap.keySet().removeIf(itemStack -> !ItemStack.areItemStacksEqual(itemStack, stack));
-	}
-
 	/**
 	 * {@inheritDoc}
 	 */
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceShape instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Vec3d look = spell.getData(LOOK);
-		Vec3d position = spell.getOrigin(world);
+	public boolean run(Level world, ModuleInstanceShape instance, SpellData spell, SpellRing spellRing) {
+		Vec3 look = spell.getData(LOOK);
+		Vec3 position = spell.getOrigin(world);
 		Entity caster = spell.getCaster(world);
 
-		if (look == null || position == null || caster == null) return false;
-		ItemStack stack = ((EntityLivingBase) caster).getHeldItemMainhand();
+		if (look == null || position == null || !(caster instanceof LivingEntity)) return false;
+		ItemStack stack = getStaff((LivingEntity) caster);
 		if (stack.isEmpty()) return true;
-		beamTickMap.putIfAbsent(stack, new BeamTicker());
-
-		BeamTicker ticker = beamTickMap.get(stack);
+		BeamTicker ticker = beamTickMap.computeIfAbsent(stack, key -> new HashMap<>()).computeIfAbsent(spellRing.getUUID(), key -> new BeamTicker());
 
 		double range = spellRing.getAttributeValue(world, AttributeRegistry.RANGE, spell);
 		double potency = spellRing.getAttributeValue(world, AttributeRegistry.POTENCY, spell);
 
 		double beamOffset = ticker.ticks + potency;
-		ticker.cast = false;
 
 		if (beamOffset >= ConfigValues.beamTimer) {
 			beamOffset %= ConfigValues.beamTimer;
@@ -114,7 +107,7 @@ public class ModuleShapeBeam implements IModuleShape, IContinuousModule {
 			IShapeOverrides overrides = spellRing.getOverrideHandler().getConsumerInterface(IShapeOverrides.class);
 			overrides.onRunBeam(world, spell, spellRing);
 
-			RayTraceResult trace = new RayTrace(world, look, position, range)
+			HitResult trace = new RayTrace(world, look, position, range)
 					.setEntityFilter(input -> input != caster)
 					.setReturnLastUncollidableBlock(true)
 					.setIgnoreBlocksWithoutBoundingBoxes(true)
@@ -124,32 +117,28 @@ public class ModuleShapeBeam implements IModuleShape, IContinuousModule {
 
 			if (spellRing.getChildRing() != null)
 				spellRing.getChildRing().runSpellRing(world, spell, true);
-
-			ticker.cast = true;
-			instance.sendRenderPacket(world, spell, spellRing);    // Is already executed via SpellRing.runSpellRing() ???
 		}
 
 		ticker.ticks = beamOffset;
 		return true;
 	}
 
-	@NotNull
 	@Override
-	public SpellData renderVisualization(@Nonnull World world, ModuleInstanceShape instance, @Nonnull SpellData data, @Nonnull SpellRing ring, float partialTicks) {
+	public SpellData renderVisualization(Level world, ModuleInstanceShape instance, SpellData data, SpellRing ring, float partialTicks) {
 
-		Vec3d look = data.getData(LOOK);
-		Vec3d position = data.getOrigin(world);
+		Vec3 look = data.getData(LOOK);
+		Vec3 position = data.getOrigin(world);
 		Entity caster = data.getCaster(world);
 
-		if (look == null || position == null || caster == null) return data;
+		if (look == null || position == null || !(caster instanceof LivingEntity)) return data;
 
 		double range = ring.getAttributeValue(world, AttributeRegistry.RANGE, data);
 
-		double interpPosX = caster.lastTickPosX + (caster.posX - caster.lastTickPosX) * partialTicks;
-		double interpPosY = caster.lastTickPosY + (caster.posY - caster.lastTickPosY) * partialTicks;
-		double interpPosZ = caster.lastTickPosZ + (caster.posZ - caster.lastTickPosZ) * partialTicks;
+		double interpPosX = caster.xOld + (caster.getX() - caster.xOld) * partialTicks;
+		double interpPosY = caster.yOld + (caster.getY() - caster.yOld) * partialTicks;
+		double interpPosZ = caster.zOld + (caster.getZ() - caster.zOld) * partialTicks;
 
-		RayTraceResult result = new RayTrace(world, look, new Vec3d(interpPosX, interpPosY + caster.getEyeHeight(), interpPosZ), range)
+		HitResult result = new RayTrace(world, look, new Vec3(interpPosX, interpPosY + caster.getEyeHeight(), interpPosZ), range)
 				.setEntityFilter(input -> input != caster)
 				.setReturnLastUncollidableBlock(true)
 				.setIgnoreBlocksWithoutBoundingBoxes(true)
@@ -157,7 +146,7 @@ public class ModuleShapeBeam implements IModuleShape, IContinuousModule {
 
 		data.processTrace(result, look.scale(range));
 
-		Vec3d target = data.getTarget(world);
+		Vec3 target = data.getTarget(world);
 		if (target == null) return data;
 
 		RenderUtils.drawCircle(target, 0.3, true, false);
@@ -165,29 +154,29 @@ public class ModuleShapeBeam implements IModuleShape, IContinuousModule {
 	}
 
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceShape instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceShape instance, SpellData spell, SpellRing spellRing) {
 		IShapeOverrides overrides = spellRing.getOverrideHandler().getConsumerInterface(IShapeOverrides.class);
 		if (overrides.onRenderBeam(world, spell, spellRing))
 			return;
 
-		Vec3d look = spell.getData(LOOK);
-		Vec3d position = spell.getOrigin(world);
+		Vec3 look = spell.getData(LOOK);
+		Vec3 position = spell.getOrigin(world);
 		Entity caster = spell.getCaster(world);
 
-		if (look == null || position == null || caster == null) return;
-		ItemStack stack = ((EntityLivingBase) caster).getHeldItemMainhand();
+		if (look == null || position == null || !(caster instanceof LivingEntity)) return;
+		ItemStack stack = getStaff((LivingEntity) caster);
 		if (stack.isEmpty()) return;
 
 		double range = spellRing.getAttributeValue(world, AttributeRegistry.RANGE, spell);
 
-		RayTraceResult trace = new RayTrace(world, look, position, range)
+		HitResult trace = new RayTrace(world, look, position, range)
 				.setEntityFilter(input -> input != caster)
 				.setReturnLastUncollidableBlock(true)
 				.setIgnoreBlocksWithoutBoundingBoxes(true)
 				.trace();
 
-		Vec3d target = trace.hitVec;
+		Vec3 target = trace.getLocation();
 
 		if (target == null) return;
 
@@ -196,7 +185,6 @@ public class ModuleShapeBeam implements IModuleShape, IContinuousModule {
 
 	public static class BeamTicker {
 
-		boolean cast = false;
 		double ticks = 0;
 
 		BeamTicker() {
@@ -206,13 +194,13 @@ public class ModuleShapeBeam implements IModuleShape, IContinuousModule {
 	///////////
 	
 	@ModuleOverride("shape_beam_render")
-	public boolean onRenderBeam(World world, SpellData data, SpellRing shape) {
+	public boolean onRenderBeam(Level world, SpellData data, SpellRing shape) {
 		// Default implementation
 		return false;
 	}
 	
 	@ModuleOverride("shape_beam_run")
-	public void onRunBeam(World world, @ContextSuper ModuleOverrideSuper ovdSuper, SpellData data, SpellRing shape) {
+	public void onRunBeam(Level world, @ContextSuper ModuleOverrideSuper ovdSuper, SpellData data, SpellRing shape) {
 		// Default implementation
 	}
 }

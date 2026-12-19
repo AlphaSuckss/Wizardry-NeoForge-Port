@@ -1,65 +1,40 @@
 package com.teamwizardry.wizardry.common.item.tools;
 
-import com.google.common.collect.Multimap;
-import com.teamwizardry.librarianlib.features.base.item.ItemModSword;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.init.ModItems;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.attributes.AttributeModifier;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Enchantments;
-import net.minecraft.inventory.EntityEquipmentSlot;
-import net.minecraft.item.EnumRarity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.DamageSource;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.Tier;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.SimpleTier;
+import net.neoforged.neoforge.common.property.Properties;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 
-@Mod.EventBusSubscriber(modid = Wizardry.MODID)
-public class ItemUnicornDagger extends ItemModSword {
+/** Strikes with magic instead of steel: a weak hit that ignores armor and hit protection. Knockback makes it stronger. */
+@EventBusSubscriber(modid = Wizardry.MODID)
+public class ItemUnicornDagger extends SwordItem {
+	private static final Tier UNICORN_HORN = new SimpleTier(BlockTags.INCORRECT_FOR_WOODEN_TOOL, 250, 0, -3, 15, () -> Ingredient.of(ModItems.UNICORN_HORN));
+
 	public ItemUnicornDagger() {
-		super("unicorn_dagger", ModItems.UNICORN_HORN_MAT);
-	}
-
-	@Override
-	public Multimap<String, AttributeModifier> getAttributeModifiers(EntityEquipmentSlot slot, ItemStack stack) {
-		Multimap<String, AttributeModifier> modifiers = super.getAttributeModifiers(slot, stack);
-
-		if (slot == EntityEquipmentSlot.MAINHAND) {
-			modifiers.removeAll(SharedMonsterAttributes.ATTACK_DAMAGE.getName());
-			modifiers.put(SharedMonsterAttributes.ATTACK_DAMAGE.getName(), new AttributeModifier(ATTACK_DAMAGE_MODIFIER, "Weapon modifier", EnchantmentHelper.getEnchantmentLevel(Enchantments.KNOCKBACK, stack), 0));
-		}
-
-		return modifiers;
+		super(UNICORN_HORN, new Properties().rarity(Rarity.UNCOMMON).attributes(SwordItem.createAttributes(UNICORN_HORN, 3, -2.4f)));
 	}
 
 	@SubscribeEvent
 	public static void onAttackEntity(AttackEntityEvent event) {
-		if (event.getTarget().canBeAttackedWithItem() && !event.getTarget().hitByEntity(event.getEntity()) && event.getTarget() instanceof EntityLivingBase && event.getTarget().hurtResistantTime <= 0) {
-			EntityLivingBase attacker = event.getEntityLiving();
-			EntityLivingBase target = (EntityLivingBase) event.getTarget();
-
-			if (attacker.getHeldItemMainhand() == ItemStack.EMPTY)
-				return;
-			if (attacker.getHeldItemMainhand().getItem() != ModItems.UNICORN_DAGGER)
-				return;
-
-			float damage = 1 + EnchantmentHelper.getEnchantmentLevel(Enchantments.KNOCKBACK, attacker.getHeldItemMainhand());
-			float attackCD = attacker instanceof EntityPlayer ? ((EntityPlayer) attacker).getCooledAttackStrength(0.5F) : 1;
-			damage *= (0.2f + attackCD * attackCD * 0.8f);
-
-			target.attackEntityFrom(DamageSource.causeIndirectMagicDamage(attacker, null), damage);
-			target.hurtResistantTime = 0;
-		}
-	}
-
-	@NotNull
-	@Override
-	public EnumRarity getRarity(ItemStack stack) {
-		return EnumRarity.UNCOMMON;
+		Player attacker = event.getEntity();
+		ItemStack dagger = attacker.getMainHandItem();
+		if (attacker.level().isClientSide || !dagger.is(ModItems.UNICORN_DAGGER) || !(event.getTarget() instanceof LivingEntity target) || !target.isAttackable() || target.invulnerableTime > 0) return;
+		float charge = attacker.getAttackStrengthScale(0.5f);
+		float damage = 1 + dagger.getEnchantmentLevel(attacker.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.KNOCKBACK));
+		target.hurt(attacker.damageSources().indirectMagic(attacker, attacker), damage * (0.2f + charge * charge * 0.8f));
+		target.invulnerableTime = 0;
 	}
 }

@@ -1,8 +1,8 @@
 package com.teamwizardry.wizardry.api.item.halo;
 
 import com.teamwizardry.wizardry.init.ModItems;
-import net.minecraft.init.Items;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,7 +36,7 @@ public final class HaloInfusionItemRegistry {
 		addHaloInfusionItem(NETHER_GHAST_TEARS = new HaloInfusionItem(Items.GHAST_TEAR, 4));
 		addHaloInfusionItem(NETHER_NETHER_STAR = new HaloInfusionItem(Items.NETHER_STAR));
 
-		addHaloInfusionItem(END_POPPED_CHORUS = new HaloInfusionItem(Items.CHORUS_FRUIT_POPPED));
+		addHaloInfusionItem(END_POPPED_CHORUS = new HaloInfusionItem(Items.POPPED_CHORUS_FRUIT));
 		addHaloInfusionItem(END_DRAGON_BREATH = new HaloInfusionItem(Items.DRAGON_BREATH));
 		addHaloInfusionItem(END_SHULKER_SHELL = new HaloInfusionItem(Items.SHULKER_SHELL));
 
@@ -55,15 +55,19 @@ public final class HaloInfusionItemRegistry {
 	public static HaloInfusionItem getInfusionItemFromStack(ItemStack stack) {
 		if (stack.isEmpty()) return EMPTY;
 		for (HaloInfusionItem item : items) {
-			if (ItemStack.areItemStacksEqual(stack, item.getStack())) return item;
+			if (isEnough(stack, item)) return item;
 		}
 		return EMPTY;
+	}
+
+	private static boolean isEnough(ItemStack stack, HaloInfusionItem item) {
+		return !item.getStack().isEmpty() && ItemStack.isSameItem(stack, item.getStack()) && stack.getCount() >= item.getStack().getCount();
 	}
 
 	public static boolean isHaloInfusionItem(ItemStack stack) {
 		if (stack.isEmpty()) return false;
 		for (HaloInfusionItem item : items) {
-			if (ItemStack.areItemStacksEqual(stack, item.getStack())) return true;
+			if (isEnough(stack, item)) return true;
 		}
 		return false;
 	}

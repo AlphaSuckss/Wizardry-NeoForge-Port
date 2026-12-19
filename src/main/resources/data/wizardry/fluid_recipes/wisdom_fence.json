@@ -1,0 +1,11 @@
+{
+	"duration": 0,
+	"harp": false,
+	"input": {
+		"tag": "minecraft:wooden_fences"
+	},
+	"output": {
+		"id": "wizardry:wisdom_wood_fence",
+		"count": 1
+	}
+}

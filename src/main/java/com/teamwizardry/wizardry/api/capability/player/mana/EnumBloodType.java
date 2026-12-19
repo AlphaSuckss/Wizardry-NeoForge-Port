@@ -1,7 +1,7 @@
 package com.teamwizardry.wizardry.api.capability.player.mana;
 
 import com.teamwizardry.wizardry.Wizardry;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.resources.ResourceLocation;
 
 import java.awt.*;
 
@@ -21,7 +21,7 @@ public enum EnumBloodType {
 	}
 
 	public static ResourceLocation getResourceLocation(EnumBloodType type) {
-		return new ResourceLocation(Wizardry.MODID, "textures/model/" + type.id + ".png");
+		return Wizardry.location("textures/model/" + type.id + ".png");
 	}
 
 	public static EnumBloodType getType(String id) {

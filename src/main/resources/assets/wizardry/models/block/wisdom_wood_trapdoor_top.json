@@ -1,6 +1,7 @@
 {
-  "parent": "block/trapdoor_top",
-  "textures": {
-    "texture": "wizardry:blocks/wisdom_wood_trapdoor"
-  }
+	"parent": "minecraft:block/template_trapdoor_top",
+	"textures": {
+		"texture": "wizardry:blocks/wisdom_wood_trapdoor"
+	},
+	"render_type": "minecraft:cutout"
 }

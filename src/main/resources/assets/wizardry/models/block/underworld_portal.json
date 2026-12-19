@@ -1,6 +1,5 @@
 {
-	"parent": "block/cube_all",
 	"textures": {
-		"all": "wizardry:blocks/underworld_portal"
+		"particle": "minecraft:block/obsidian"
 	}
 }

@@ -1,63 +1,47 @@
 package com.teamwizardry.wizardry.common.item;
 
-import com.teamwizardry.librarianlib.features.base.item.ItemMod;
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
 import com.teamwizardry.wizardry.api.entity.fairy.FairyData;
+import com.teamwizardry.wizardry.common.block.BlockJar;
 import com.teamwizardry.wizardry.common.entity.EntityFairy;
 import com.teamwizardry.wizardry.common.tile.TileJar;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumActionResult;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumHand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import org.jetbrains.annotations.NotNull;
+import com.teamwizardry.wizardry.lib.features.base.item.ItemMod;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.property.Properties;
 
 public class ItemFairy extends ItemMod {
-
 	public ItemFairy() {
-		super("fairy_item");
-
-		setMaxStackSize(1);
+		super("fairy_item", new Properties().stacksTo(1));
 	}
 
-	@NotNull
 	@Override
-	public EnumActionResult onItemUse(EntityPlayer player, World worldIn, BlockPos pos, EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
-		ItemStack stack = player.getHeldItem(hand);
-		if (stack.isEmpty()) return super.onItemUse(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
-		if (worldIn.isRemote) return super.onItemUse(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
+	public InteractionResult onItemUse(Player player, Level world, BlockPos pos, InteractionHand hand, Direction facing, float hitX, float hitY, float hitZ) {
+		ItemStack stack = player.getItemInHand(hand);
+		FairyData fairy = FairyData.deserialize(NBTHelper.getCompound(stack, "fairy"));
+		if (fairy == null) return InteractionResult.PASS;
+		if (world.isClientSide) return InteractionResult.SUCCESS;
 
-		FairyData object = FairyData.deserialize(NBTHelper.getCompound(stack, "fairy"));
-		if (object == null) return super.onItemUse(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
-
-		TileEntity tileEntity = worldIn.getTileEntity(pos);
-		if (tileEntity instanceof TileJar) {
-			TileJar jar = (TileJar) tileEntity;
-
-			if (jar.fairy != null) return super.onItemUse(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
-
-			jar.fairy = object;
-			jar.markDirty();
-			worldIn.checkLight(pos);
-
+		if (world.getBlockEntity(pos) instanceof TileJar jar) {
+			if (jar.fairy != null) return InteractionResult.PASS;
+			BlockJar.setFairy(world, pos, jar, fairy);
 		} else {
-
-			BlockPos offsetpos = pos.offset(facing);
-			EntityFairy entity = new EntityFairy(worldIn, object);
-			entity.setPosition(offsetpos.getX() + 0.5, offsetpos.getY() + 0.5, offsetpos.getZ() + 0.5);
-			entity.originPos = offsetpos;
-
-			worldIn.spawnEntity(entity);
+			BlockPos target = pos.relative(facing);
+			EntityFairy entity = new EntityFairy(world, fairy);
+			entity.setPos(Vec3.atCenterOf(target));
+			entity.originPos = target;
+			world.addFreshEntity(entity);
 		}
-
-		stack.shrink(1);
-		worldIn.playSound(pos.getX(), pos.getY(), pos.getZ(), ModSounds.FAIRY, CommonProxy.SoundCategory_WizardryGeneral, 1, 1, false);
-
-		return super.onItemUse(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
+		stack.consume(1, player);
+		world.playSound(null, pos, ModSounds.FAIRY, SoundSource.NEUTRAL, 1, 1);
+		return InteractionResult.SUCCESS;
 	}
 }

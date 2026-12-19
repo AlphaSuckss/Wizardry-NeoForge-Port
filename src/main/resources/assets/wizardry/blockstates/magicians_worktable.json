@@ -1,34 +1,34 @@
 {
-  "forge_marker": 1,
-  "defaults": {
-    "model": "wizardry:magicians_worktable"
-  },
-  "variants": {
-    "inventory": {
-      "model": "wizardry:magicians_worktable"
-    },
-    "is_left_side": {
-      "true": {
-        "model": "wizardry:research_table_left"
-      },
-      "false": {
-        "model": "wizardry:research_table_right",
-        "uvlock": false
-      }
-    },
-    "facing": {
-      "south": {},
-      "north": {
-        "y": 180
-      },
-      "east": {
-        "y": 270
-      },
-      "west": {
-        "y": 90
-      },
-      "up": {},
-      "down": {}
-    }
-  }
+	"variants": {
+		"facing=south,is_left_side=true": {
+			"model": "wizardry:block/research_table_left"
+		},
+		"facing=south,is_left_side=false": {
+			"model": "wizardry:block/research_table_right"
+		},
+		"facing=west,is_left_side=true": {
+			"model": "wizardry:block/research_table_left",
+			"y": 90
+		},
+		"facing=west,is_left_side=false": {
+			"model": "wizardry:block/research_table_right",
+			"y": 90
+		},
+		"facing=north,is_left_side=true": {
+			"model": "wizardry:block/research_table_left",
+			"y": 180
+		},
+		"facing=north,is_left_side=false": {
+			"model": "wizardry:block/research_table_right",
+			"y": 180
+		},
+		"facing=east,is_left_side=true": {
+			"model": "wizardry:block/research_table_left",
+			"y": 270
+		},
+		"facing=east,is_left_side=false": {
+			"model": "wizardry:block/research_table_right",
+			"y": 270
+		}
+	}
 }

@@ -1,11 +1,48 @@
 package com.teamwizardry.wizardry.api.spell.module;
 
+import net.minecraft.locale.Language;
+import java.util.EnumMap;
+import com.google.common.collect.HashMultimap;
+import com.google.common.collect.Multimap;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import com.teamwizardry.wizardry.Wizardry;
+import com.teamwizardry.wizardry.api.ConfigValues;
+import com.teamwizardry.wizardry.api.spell.annotation.RegisterModule;
+import com.teamwizardry.wizardry.api.spell.annotation.RegisterOverrideDefaults;
+import com.teamwizardry.wizardry.api.spell.attribute.AttributeModifier;
+import com.teamwizardry.wizardry.api.spell.attribute.AttributeRange;
+import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry.Attribute;
+import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry;
+import com.teamwizardry.wizardry.api.spell.attribute.Operation;
+import com.teamwizardry.wizardry.api.spell.module.ModuleOverrideHandler.OverrideMethod;
+import com.teamwizardry.wizardry.api.util.DefaultHashMap;
+import com.teamwizardry.wizardry.lib.core.LibrarianLib;
+import com.teamwizardry.wizardry.lib.features.base.item.ItemMod;
+import com.teamwizardry.wizardry.lib.features.helpers.AnnotationHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.GsonHelper;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforgespi.language.IModInfo;
+import org.apache.commons.io.FileUtils;
+
+import javax.annotation.Nullable;
 import java.awt.Color;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Reader;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
@@ -15,41 +52,10 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
 import java.util.Map.Entry;
-
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-
-import org.apache.commons.io.FileUtils;
-
-import com.google.common.collect.HashMultimap;
-import com.google.common.collect.Multimap;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
-import com.teamwizardry.librarianlib.core.LibrarianLib;
-import com.teamwizardry.librarianlib.features.utilities.AnnotationHelper;
-import com.teamwizardry.wizardry.Wizardry;
-import com.teamwizardry.wizardry.api.ConfigValues;
-import com.teamwizardry.wizardry.api.spell.annotation.RegisterModule;
-import com.teamwizardry.wizardry.api.spell.annotation.RegisterOverrideDefaults;
-import com.teamwizardry.wizardry.api.spell.attribute.AttributeModifier;
-import com.teamwizardry.wizardry.api.spell.attribute.AttributeRange;
-import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry;
-import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry.Attribute;
-import com.teamwizardry.wizardry.api.spell.attribute.Operation;
-import com.teamwizardry.wizardry.api.spell.module.ModuleOverrideHandler.OverrideMethod;
-import com.teamwizardry.wizardry.api.util.DefaultHashMap;
-
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.fml.common.Loader;
-import net.minecraftforge.fml.common.ModContainer;
-import net.minecraftforge.fml.common.registry.ForgeRegistries;
+import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * Created by Demoniaque.
@@ -64,64 +70,57 @@ public class ModuleRegistry {
 	public Multimap<String, ModuleInstance> tagMap = HashMultimap.create();
 	public Multimap<String, ModuleInstance> hiddenTagMap = HashMultimap.create();
 
+	private final Map<String, ModuleInstance> byKey = new HashMap<>();
+	private final Map<ModuleType, List<ModuleInstance>> byType = new EnumMap<>(ModuleType.class);
+	/** The order of {@link #byType} depends on the language. */
+	private Language sortedFor;
+
 	private ModuleRegistry() {
 	}
 
 	public ModuleInstance getModule(String id) {
-		for (ModuleInstance module : modules) if (module.getNBTKey().equals(id)) return module;
-		return null;
+		return byKey.get(id);
 	}
 
 	@Nullable
 	public ModuleInstance getModule(ItemStack itemStack) {
 		for (ModuleInstance module : modules)
-			if (ItemStack.areItemsEqual(itemStack, module.getItemStack())) {
+			if (itemStack.is(module.getItemStack().getItem()) && ItemMod.getVariant(itemStack) == ItemMod.getVariant(module.getItemStack())) {
 				return module;
 			}
 		return null;
 	}
 
-	@Nonnull
-	public ArrayList<ModuleInstance> getModules(ModuleType type) {
-		ArrayList<ModuleInstance> modules = new ArrayList<>();
-		for (ModuleInstance module : this.modules) if (module.getModuleType() == type) modules.add(module);
-
-		modules.sort(Comparator.comparing(ModuleInstance::getReadableName));
-		return modules;
+	/** All modules of a type, sorted by name. */
+	public synchronized List<ModuleInstance> getModules(ModuleType type) {
+		if (sortedFor != Language.getInstance()) {
+			sortedFor = Language.getInstance();
+			byType.clear();
+		}
+		return byType.computeIfAbsent(type, key -> modules.stream().filter(module -> module.getModuleType() == key).sorted(Comparator.comparing(ModuleInstance::getReadableName)).toList());
 	}
 
+	@SuppressWarnings("unchecked")
 	public void loadUnprocessedModules() {
 		IDtoModuleFactory.clear();
-		AnnotationHelper.INSTANCE.findAnnotatedClasses(LibrarianLib.PROXY.getAsmDataTable(), IModule.class, RegisterModule.class, (clazz, info) -> {
+		AnnotationHelper.findAnnotatedClasses(RegisterModule.class, (type, info) -> {
 			try {
-				String id = info.getString("ID");
-
-				if (IModule.class.isAssignableFrom(clazz)) {
-					ModuleFactory entry = new ModuleFactory(id, clazz);
-					IDtoModuleFactory.put(id, entry);
-				}
-			} catch (ModuleInitException exc) {
-				Wizardry.LOGGER.error("Error occurred while registering a module class '" + clazz + "'.", exc);
+				String id = (String) info.get("ID");
+				if (IModule.class.isAssignableFrom(type)) IDtoModuleFactory.put(id, new ModuleFactory(id, (Class<? extends IModule>) type));
+			} catch (ModuleInitException e) {
+				Wizardry.LOGGER.error("Error occurred while registering a module class '{}'.", type, e);
 			}
-			return null;
 		});
 	}
 
 	public void loadOverrideDefaults() {
 		IDtoOverrideDefaultMethod.clear();
-		AnnotationHelper.INSTANCE.findAnnotatedClasses(LibrarianLib.PROXY.getAsmDataTable(), Object.class, RegisterOverrideDefaults.class, (clazz, info) -> {
+		AnnotationHelper.findAnnotatedClasses(RegisterOverrideDefaults.class, (type, info) -> {
 			try {
-				// Create instance
-				Constructor<?> ctor = clazz.getConstructor();
-				Object obj = ctor.newInstance();
-
-				// Register all overrides
-				registerOverrideDefaults(clazz, obj);
-			} catch (ModuleInitException | NoSuchMethodException | SecurityException | InstantiationException | IllegalAccessException | IllegalArgumentException | InvocationTargetException exc) {
-				Wizardry.LOGGER.error("Error occurred while registering an override generics '" + clazz + "'.", exc);
+				registerOverrideDefaults(type, type.getConstructor().newInstance());
+			} catch (ModuleInitException | ReflectiveOperationException e) {
+				Wizardry.LOGGER.error("Error occurred while registering an override generics '{}'.", type, e);
 			}
-
-			return null;
 		});
 	}
 
@@ -140,344 +139,79 @@ public class ModuleRegistry {
 		}
 	}
 
-	public void loadModules(File directory) {
-		Wizardry.LOGGER.info(" _______________________________________________________________________\\\\");
-		Wizardry.LOGGER.info(" | Starting module registration");
-
+	/** Loads the modules of all mods, from assets/(mod)/wizmodules. */
+	public void loadModules() {
 		modules.clear();
-
-		String[] files = directory.list();
-		for (String fName : files) {
-			File file = new File(directory, fName);
-
-			if (ConfigValues.debugInfo) {
-				Wizardry.LOGGER.info(" | |");
-				Wizardry.LOGGER.info(" | |_ Parsing module configuration " + fName);
-			}
-
-			if (!file.exists()) {
-				if (ConfigValues.debugInfo) {
-					Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! " + file.getName() + " does NOT exist.");
-					Wizardry.LOGGER.error("| |___ Failed to parse " + fName);
-				} else {
-					Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! " + file.getName() + " does NOT exist.");
-					Wizardry.LOGGER.error("|___ Failed to parse " + fName);
-				}
-				continue;
-			}
-
-			if (!file.canRead()) {
-				if (ConfigValues.debugInfo) {
-					Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! Something is preventing me from reading " + file.getName());
-					Wizardry.LOGGER.error("| |___ Failed to parse " + fName);
-				} else {
-					Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! Something is preventing me from reading " + file.getName());
-					Wizardry.LOGGER.error("|___ Failed to parse " + fName);
-				}
-			}
-
-			JsonElement element;
-			try {
-				element = new JsonParser().parse(new FileReader(file));
-			} catch (FileNotFoundException e) {
-				e.printStackTrace();
-				continue;
-			}
-
-			if (element == null) {
-				if (ConfigValues.debugInfo) {
-					Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! Could not parse " + fName + ". Invalid json.");
-					Wizardry.LOGGER.error("| |___ Failed to parse " + fName);
-				} else {
-					Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! Could not parse " + fName + ". Invalid json.");
-					Wizardry.LOGGER.error("|___ Failed to parse " + fName);
-				}
-				continue;
-			}
-
-			if (!element.isJsonObject()) {
-				if (ConfigValues.debugInfo) {
-					Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! " + fName + "'s json is NOT a Json Object.");
-					Wizardry.LOGGER.error("| |___ Failed to parse " + fName);
-				} else {
-					Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! " + fName + "'s json is NOT a Json Object.");
-					Wizardry.LOGGER.error("|___ Failed to parse " + fName);
-				}
-				continue;
-			}
-			JsonObject moduleObject = element.getAsJsonObject();
-
-			// Get Class ID
-			if (!moduleObject.has("reference_module_id") || !moduleObject.get("reference_module_id").isJsonPrimitive()) {
-				if (ConfigValues.debugInfo) {
-					Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! No valid 'reference_module_id' key found in " + file.getName() + ". Unknown module class to use for element.");
-					Wizardry.LOGGER.error("| |___ Failed to parse " + fName);
-				} else {
-					Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! No valid 'reference_module_id' key found in " + file.getName() + ". Unknown module class to use for element.");
-					Wizardry.LOGGER.error("|___ Failed to parse " + fName);
-				}
-				continue;
-			}
-
-			String moduleClassID = moduleObject.get("reference_module_id").getAsString();
-			ModuleFactory moduleClassFactory = IDtoModuleFactory.get(moduleClassID);
-			if (moduleClassFactory == null) {
-				if (ConfigValues.debugInfo) {
-					Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! Referenced type " + moduleClassID + " is unknown.");
-					Wizardry.LOGGER.error("| |___ Failed to parse " + fName);
-				} else {
-					Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! Referenced type " + moduleClassID + " is unknown.");
-					Wizardry.LOGGER.error("|___ Failed to parse " + fName);
-				}
-				continue;
-			}
-
-			// Get Name
-			if (!moduleObject.has("sub_module_id") || !moduleObject.get("sub_module_id").isJsonPrimitive()) {
-				if (ConfigValues.debugInfo) {
-					Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! No valid 'sub_module_id' key found in " + file.getName() + ". Unknown name to use for element.");
-					Wizardry.LOGGER.error("| |___ Failed to parse " + fName);
-				} else {
-					Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! No valid 'sub_module_id' key found in " + file.getName() + ". Unknown name to use for element.");
-					Wizardry.LOGGER.error("|___ Failed to parse " + fName);
-				}
-				continue;
-			}
-
-			String moduleName = moduleObject.get("sub_module_id").getAsString();
-
-			Wizardry.LOGGER.info(" | | |_ Registering module " + moduleName + " of class " + moduleClassID);
-
-			// Get optional icon
-			ResourceLocation icon = null;
-			if (moduleObject.has("icon")) {
-				if (!moduleObject.get("icon").isJsonPrimitive()) {
-					if (ConfigValues.debugInfo) {
-						Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! Field 'icon' has an invalid type in " + file.getName() + ". It is expected to be a string.");
-						Wizardry.LOGGER.error("| |___ Failed to register module " + moduleName);
-					} else {
-						Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! Field 'icon' has an invalid type in " + file.getName() + ". It is expected to be a string.");
-						Wizardry.LOGGER.error("|___ Failed to register module " + moduleName);
-					}
-					continue;
-				}
-
-				String iconID = moduleObject.get("icon").getAsString();
-				icon = new ResourceLocation(iconID);
-			}
-
-			// Retrieve module using optional parameters
-			IModule moduleClass;
-			try {
-				if (moduleObject.has("parameters")) {
-					if (!moduleObject.get("parameters").isJsonObject()) {
-						if (ConfigValues.debugInfo) {
-							Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! Field 'parameters' has an invalid type in " + file.getName() + ". It is expected to be an object.");
-							Wizardry.LOGGER.error("| |___ Failed to register module " + moduleName);
-						} else {
-							Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! Field 'parameters' has an invalid type in " + file.getName() + ". It is expected to be an object.");
-							Wizardry.LOGGER.error("|___ Failed to register module " + moduleName);
-						}
-						continue;
-					}
-
-					JsonObject parameters = moduleObject.getAsJsonObject("parameters");
-					HashMap<String, Object> keyToValues = new HashMap<>();
-					loadModuleClassParameters(keyToValues, null, parameters);
-
-					// Test for mappability. Remove unmappable parameters with a warning output
-					Iterator<Entry<String, Object>> iter = keyToValues.entrySet().iterator();
-					while (iter.hasNext()) {
-						Entry<String, Object> pair = iter.next();
-						if (!moduleClassFactory.hasConfigField(pair.getKey())) {
-							if (ConfigValues.debugInfo)
-								Wizardry.LOGGER.warn("| | |_ WARNING: Parameter field '" + pair.getKey() + "' is not supported by type '" + moduleClassID + "'. Field is ignored.");
-							else
-								Wizardry.LOGGER.warn("| |_ WARNING: Parameter field '" + pair.getKey() + "' is not supported by type '" + moduleClassID + "'. Field is ignored.");
-							iter.remove();
-						}
-					}
-
-					// Retrieve or create an instance for each parameter set
-					moduleClass = moduleClassFactory.getInstance(keyToValues);
-				} else {
-					moduleClass = moduleClassFactory.getInstance();
-				}
-			} catch (ModuleInitException exc) {
-				if (ConfigValues.debugInfo) {
-					Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! " + exc.getMessage());
-					Wizardry.LOGGER.error("| |___ Failed to register module " + moduleName);
-				} else {
-					Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! " + exc.getMessage());
-					Wizardry.LOGGER.error("|___ Failed to register module " + moduleName);
-				}
-				continue;
-			}
-
-
-			if (!moduleObject.has("item")) {
-				if (ConfigValues.debugInfo) {
-					Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! No 'item' key found in " + file.getName() + ". Unknown item to use for element.");
-					Wizardry.LOGGER.error("| |___ Failed to register module " + moduleName);
-				} else {
-					Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! No 'item' key found in " + file.getName() + ". Unknown item to use for element.");
-					Wizardry.LOGGER.error("|___ Failed to register module " + moduleName);
-				}
-				continue;
-			}
-
-			Color primaryColor = Color.WHITE;
-			Color secondaryColor = Color.WHITE;
-			int itemMeta = 0;
-			DefaultHashMap<Attribute, AttributeRange> attributeRanges = new DefaultHashMap<>(AttributeRange.BACKUP);
-			
-			List<String> tags = new LinkedList<>();
-			List<String> hiddenTags = new LinkedList<>();
-
-			Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation(moduleObject.getAsJsonPrimitive("item").getAsString()));
-			if (item == null || item.getRegistryName() == null) {
-				if (ConfigValues.debugInfo) {
-					Wizardry.LOGGER.error("| | |_ SOMETHING WENT WRONG! Item for module " + moduleName + " does not exist '" + moduleObject.getAsJsonPrimitive("item").getAsString() + "'");
-					Wizardry.LOGGER.error("| |___ Failed to register module " + moduleName);
-				} else {
-					Wizardry.LOGGER.error("| |_ SOMETHING WENT WRONG! Item for module " + moduleName + " does not exist '" + moduleObject.getAsJsonPrimitive("item").getAsString() + "'");
-					Wizardry.LOGGER.error("|___ Failed to register module " + moduleName);
-				}
-				continue;
-			} else if (ConfigValues.debugInfo) {
-				Wizardry.LOGGER.info(" | | |_ Found Item " + item.getRegistryName().toString());
-			}
-
-			attributeRanges.put(AttributeRegistry.BURNOUT_MULTI, new AttributeRange(1, Integer.MAX_VALUE));
-			attributeRanges.put(AttributeRegistry.MANA_MULTI, new AttributeRange(1, Integer.MAX_VALUE));
-			attributeRanges.put(AttributeRegistry.POWER_MULTI, new AttributeRange(1, Integer.MAX_VALUE));
-			for (Entry<String, JsonElement> entry : moduleObject.entrySet()) {
-				switch (entry.getKey()) {
-					case "meta": {
-						itemMeta = entry.getValue().getAsJsonPrimitive().getAsInt();
-						if (ConfigValues.debugInfo)
-							Wizardry.LOGGER.info(" | | |_ Found Item Meta:          " + itemMeta);
-						break;
-					}
-					case "primary_color": {
-						primaryColor = new Color(Integer.parseInt(entry.getValue().getAsJsonPrimitive().getAsString(), 16));
-						if (ConfigValues.debugInfo)
-							Wizardry.LOGGER.info(" | | |_ Found Primary Color:      " + primaryColor.getRGB());
-						break;
-					}
-					case "secondary_color": {
-						secondaryColor = new Color(Integer.parseInt(entry.getValue().getAsJsonPrimitive().getAsString(), 16));
-						if (ConfigValues.debugInfo)
-							Wizardry.LOGGER.info(" | | |_ Found Secondary Color:    " + secondaryColor.getRGB());
-						break;
-					}
-					case "tags": {
-						JsonArray array = entry.getValue().getAsJsonArray();
-						array.forEach(tag -> tags.add(tag.getAsString()));
-						if (ConfigValues.debugInfo)
-							Wizardry.LOGGER.info(" | | |_ Registered " + array.size() + " tags");
-						break;
-					}
-					case "hidden_tags": {
-						JsonArray array = entry.getValue().getAsJsonArray();
-						array.forEach(tag -> hiddenTags.add(tag.getAsString()));
-						if (ConfigValues.debugInfo)
-							Wizardry.LOGGER.info(" | | |_ Registered " + array.size() + " hidden tags");
-						break;
-					}
-					default: {
-						Attribute attribute = AttributeRegistry.getAttributeFromName(entry.getKey());
-						if (attribute != null) {
-							if (ConfigValues.debugInfo)
-								Wizardry.LOGGER.info(" | | |_ Found base " + attribute.toString() + " values:");
-							JsonObject baseAttrib = entry.getValue().getAsJsonObject();
-
-							float min = 0;
-							if (baseAttrib.has("min") && baseAttrib.get("min").isJsonPrimitive()) {
-								min = baseAttrib.get("min").getAsInt();
-								if (min < 0) {
-									if (ConfigValues.debugInfo)
-										Wizardry.LOGGER.info(" | | | |_ Minimum value for " + attribute.toString() + " was " + min + ", must be a positive integer. Setting to 0");
-									min = 0;
-								}
-
-								if (ConfigValues.debugInfo) Wizardry.LOGGER.info(" | | | |_ Minimum: " + min);
-							}
-
-							float max = Integer.MAX_VALUE;
-							if (baseAttrib.has("max") && baseAttrib.get("max").isJsonPrimitive()) {
-								max = baseAttrib.get("max").getAsFloat();
-								if (max < min) {
-									if (ConfigValues.debugInfo)
-										Wizardry.LOGGER.info(" | | | |_ Maximum value for " + attribute.toString() + " was " + max + ", must be greater than min. Setting to min, " + min);
-									max = min;
-								}
-								if (max > Integer.MAX_VALUE) {
-									if (ConfigValues.debugInfo)
-										Wizardry.LOGGER.info(" | | | |_ Maximum maximum value is " + Integer.MAX_VALUE + ", max was " + max + ". Setting to " + Integer.MAX_VALUE);
-									max = Integer.MAX_VALUE;
-								}
-
-								if (ConfigValues.debugInfo) Wizardry.LOGGER.info(" | | | |_ Maximum: " + max);
-
-							}
-
-							attributeRanges.put(attribute, new AttributeRange(min, max));
-						}
+		tagMap.clear();
+		hiddenTagMap.clear();
+		for (IModInfo mod : ModList.get().getMods()) {
+			Path directory = mod.getOwningFile().getFile().findResource("assets", mod.getModId(), "wizmodules");
+			if (!Files.isDirectory(directory)) continue;
+			try (Stream<Path> files = Files.list(directory)) {
+				for (Path file : files.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
+					try (Reader reader = Files.newBufferedReader(file)) {
+						modules.add(loadModule(JsonParser.parseReader(reader).getAsJsonObject()));
+					} catch (IOException | ModuleInitException | RuntimeException e) {
+						Wizardry.LOGGER.error("Could not load the module {}", file, e);
 					}
 				}
+			} catch (IOException e) {
+				Wizardry.LOGGER.error("Could not read the modules of {}", mod.getModId(), e);
 			}
+		}
+		modules.sort(Comparator.comparing(ModuleInstance::getNBTKey));
+		byKey.clear();
+		byType.clear();
+		for (ModuleInstance module : modules) byKey.putIfAbsent(module.getNBTKey(), module);
+		Wizardry.LOGGER.info("Loaded {} spell modules", modules.size());
+	}
 
-			ModuleInstance module = ModuleInstance.createInstance(moduleClass, moduleClassFactory, moduleName, icon, new ItemStack(item, 1, itemMeta), primaryColor, secondaryColor, attributeRanges);
+	private ModuleInstance loadModule(JsonObject json) throws ModuleInitException {
+		String type = GsonHelper.getAsString(json, "reference_module_id");
+		String name = GsonHelper.getAsString(json, "sub_module_id");
+		ModuleFactory factory = IDtoModuleFactory.get(type);
+		if (factory == null) throw new ModuleInitException("Referenced type " + type + " is unknown.");
 
-			if (moduleObject.has("modifiers") && moduleObject.get("modifiers").isJsonArray()) {
-				Wizardry.LOGGER.info(" | | |___ Found Modifiers. About to process them");
+		HashMap<String, Object> parameters = new HashMap<>();
+		if (json.has("parameters")) loadModuleClassParameters(parameters, null, GsonHelper.getAsJsonObject(json, "parameters"));
+		parameters.keySet().removeIf(key -> {
+			if (factory.hasConfigField(key)) return false;
+			Wizardry.LOGGER.warn("Parameter field '{}' is not supported by type '{}'. Field is ignored.", key, type);
+			return true;
+		});
+		IModule moduleClass = json.has("parameters") ? factory.getInstance(parameters) : factory.getInstance();
 
-				JsonArray attributeModifiers = moduleObject.getAsJsonArray("modifiers");
-				for (JsonElement attributeModifier : attributeModifiers) {
-					if (attributeModifier.isJsonObject()) {
-						String attributeName = "NULL";
-						AttributeRegistry.Attribute attribute = null;
-						Operation operator = null;
-						float amount = 0;
-						JsonObject modifier = attributeModifier.getAsJsonObject();
-						if (modifier.has("attribute") && modifier.get("attribute").isJsonPrimitive() && modifier.getAsJsonPrimitive("attribute").isString()) {
-							attribute = AttributeRegistry.getAttributeFromName(modifier.getAsJsonPrimitive("attribute").getAsString());
-							if (attribute != null)
-								attributeName = attribute.getShortName();
-						}
-						if (modifier.has("operation") && modifier.get("operation").isJsonPrimitive() && modifier.getAsJsonPrimitive("operation").isString())
-							operator = Operation.valueOf(modifier.get("operation").getAsJsonPrimitive().getAsString().toUpperCase());
-						if (modifier.has("amount") && modifier.get("amount").isJsonPrimitive() && modifier.getAsJsonPrimitive("amount").isNumber())
-							amount = modifier.get("amount").getAsFloat();
-						if (ConfigValues.debugInfo)
-							Wizardry.LOGGER.info(" | | | |_ Loading AttributeModifier for " + file.getName() + ": " + operator + " -> " + attributeName + ", " + amount);
-						if (attribute != null && operator != null) {
-							module.addAttribute(new AttributeModifier(attribute, amount, operator));
-							if (ConfigValues.debugInfo)
-								Wizardry.LOGGER.info(" | | | | |_ AttributeModifier registered successfully");
-						} else {
-							if (ConfigValues.debugInfo)
-								Wizardry.LOGGER.error("| | | | |_ Failed to register AttributeModifier!");
-							else Wizardry.LOGGER.error("| | | |_ Failed to register AttributeModifier!");
-						}
-					}
-				}
+		ResourceLocation itemId = ResourceLocation.parse(GsonHelper.getAsString(json, "item"));
+		Item item = BuiltInRegistries.ITEM.getOptional(itemId).orElseThrow(() -> new ModuleInitException("Item for module " + name + " does not exist '" + itemId + "'"));
 
-				Wizardry.LOGGER.info(" | | |___ Modifiers Registered Successfully.");
-			}
-
-			modules.add(module);
-			tags.forEach(tag -> tagMap.put(tag, module));
-			hiddenTags.forEach(tag -> hiddenTagMap.put(tag, module));
-			Wizardry.LOGGER.info(" | |_ Module " + moduleName + " registered successfully!");
+		DefaultHashMap<Attribute, AttributeRange> ranges = new DefaultHashMap<>(AttributeRange.BACKUP);
+		for (Attribute attribute : List.of(AttributeRegistry.BURNOUT_MULTI, AttributeRegistry.MANA_MULTI, AttributeRegistry.POWER_MULTI)) ranges.put(attribute, new AttributeRange(1, Integer.MAX_VALUE));
+		for (Entry<String, JsonElement> entry : json.entrySet()) {
+			Attribute attribute = AttributeRegistry.getAttributeFromName(entry.getKey());
+			if (attribute == null) continue;
+			JsonObject range = entry.getValue().getAsJsonObject();
+			float min = Math.max(0, GsonHelper.getAsFloat(range, "min", 0));
+			ranges.put(attribute, new AttributeRange(min, Math.max(min, GsonHelper.getAsFloat(range, "max", Integer.MAX_VALUE))));
 		}
 
-		modules.sort(Comparator.comparing(ModuleInstance::getNBTKey));
+		ModuleInstance module = ModuleInstance.createInstance(moduleClass, factory, name,
+				json.has("icon") ? ResourceLocation.parse(GsonHelper.getAsString(json, "icon")) : null,
+				ItemMod.stack(item, 1, GsonHelper.getAsInt(json, "meta", 0)),
+				new Color(Integer.parseInt(GsonHelper.getAsString(json, "primary_color", "FFFFFF"), 16)),
+				new Color(Integer.parseInt(GsonHelper.getAsString(json, "secondary_color", "FFFFFF"), 16)), ranges);
 
-		Wizardry.LOGGER.info(" |");
-		Wizardry.LOGGER.info(" | Module registration processing complete! (ᵔᴥᵔ)");
-		Wizardry.LOGGER.info(" |_______________________________________________________________________//");
+		for (JsonElement element : GsonHelper.getAsJsonArray(json, "modifiers", new JsonArray())) {
+			JsonObject modifier = element.getAsJsonObject();
+			Attribute attribute = AttributeRegistry.getAttributeFromName(GsonHelper.getAsString(modifier, "attribute"));
+			if (attribute == null) {
+				Wizardry.LOGGER.error("Unknown attribute in module {}: {}", name, modifier);
+				continue;
+			}
+			module.addAttribute(new AttributeModifier(attribute, GsonHelper.getAsFloat(modifier, "amount", 0), Operation.valueOf(GsonHelper.getAsString(modifier, "operation").toUpperCase(Locale.ROOT))));
+		}
+		for (JsonElement tag : GsonHelper.getAsJsonArray(json, "tags", new JsonArray())) tagMap.put(tag.getAsString(), module);
+		for (JsonElement tag : GsonHelper.getAsJsonArray(json, "hidden_tags", new JsonArray())) hiddenTagMap.put(tag.getAsString(), module);
+		return module;
 	}
 
 	private void loadModuleClassParameters(Map<String, Object> parameters, String prefix, JsonObject from) {
@@ -515,46 +249,6 @@ public class ModuleRegistry {
 		String value = elem.getAsString();
 		Wizardry.LOGGER.warn("| | |_ WARNING! Using fallback as string for parameter '" + key + "' having value '" + value + "'.");
 		return value;
-	}
-
-	public void copyMissingModules(File directory) {
-		for (ModuleInstance module : modules) {
-			File file = new File(directory + "/modules/", module.getNBTKey() + ".json");
-			if (file.exists()) continue;
-
-			InputStream stream = LibrarianLib.PROXY.getResource(Wizardry.MODID, "modules/" + module.getNBTKey() + ".json");
-			if (stream == null) {
-				Wizardry.LOGGER.error("    > SOMETHING WENT WRONG! Could not read module " + module.getNBTKey() + " from mod jar! Report this to the devs on Github!");
-				continue;
-			}
-
-			try {
-				FileUtils.copyInputStreamToFile(stream, file);
-				Wizardry.LOGGER.info("    > Module " + module.getNBTKey() + " copied successfully from mod jar.");
-			} catch (IOException e) {
-				e.printStackTrace();
-			}
-		}
-	}
-
-	public void copyAllModules(File directory) {
-		Map<String, ModContainer> modList = Loader.instance().getIndexedModList();
-		for (Map.Entry<String, ModContainer> entry : modList.entrySet()) {
-			for (ModuleInstance module : modules) {
-				InputStream stream = LibrarianLib.PROXY.getResource(entry.getKey(), "wizmodules/" + module.getNBTKey() + ".json");
-				if (stream == null) {
-					Wizardry.LOGGER.error("    > SOMETHING WENT WRONG! Could not read module " + module.getNBTKey() + " from mod jar of '" + entry.getKey() + "'! Report this to the devs on Github!");
-					continue;
-				}
-
-				try {
-					FileUtils.copyInputStreamToFile(stream, new File(directory + "/wizmodules/", module.getNBTKey() + ".json"));
-					Wizardry.LOGGER.info("    > Module " + module.getNBTKey() + " copied successfully from mod jar.");
-				} catch (IOException e) {
-					e.printStackTrace();
-				}
-			}
-		}
 	}
 
 	Map<String, OverrideDefaultMethod> getDefaultOverrides() {

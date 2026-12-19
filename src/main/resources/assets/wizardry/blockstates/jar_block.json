@@ -1,7 +1,7 @@
 {
-  "variants": {
-    "normal": {
-      "model": "wizardry:jar_block"
-    }
-  }
+	"variants": {
+		"": {
+			"model": "wizardry:block/jar_block"
+		}
+	}
 }

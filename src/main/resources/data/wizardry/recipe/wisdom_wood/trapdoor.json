@@ -1,0 +1,17 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		"AAA",
+		"AAA"
+	],
+	"key": {
+		"A": {
+			"item": "wizardry:wisdom_wood_planks"
+		}
+	},
+	"result": {
+		"id": "wizardry:wisdom_wood_trapdoor",
+		"count": 3
+	}
+}

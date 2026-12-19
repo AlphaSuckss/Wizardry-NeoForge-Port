@@ -1,0 +1,11 @@
+{
+	"duration": 0,
+	"harp": false,
+	"input": {
+		"tag": "c:rods/wooden"
+	},
+	"output": {
+		"id": "wizardry:wisdom_stick",
+		"count": 1
+	}
+}

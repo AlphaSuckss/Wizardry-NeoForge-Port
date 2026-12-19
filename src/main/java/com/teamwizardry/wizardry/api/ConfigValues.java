@@ -1,38 +1,26 @@
 package com.teamwizardry.wizardry.api;
 
-import com.teamwizardry.librarianlib.features.config.ConfigDoubleRange;
-import com.teamwizardry.librarianlib.features.config.ConfigIntRange;
-import com.teamwizardry.librarianlib.features.config.ConfigProperty;
+import com.teamwizardry.wizardry.lib.features.config.ConfigDoubleRange;
+import com.teamwizardry.wizardry.lib.features.config.ConfigIntRange;
+import com.teamwizardry.wizardry.lib.features.config.ConfigProperty;
 
 /**
  * Created by Demoniaque.
  */
 public class ConfigValues {
 
-	@ConfigProperty(category = "general", comment = "If enabled, will inform you of new updates to the mod.")
-	public static boolean versionCheckerEnabled = true;
-	
 	@ConfigProperty(category = "general", comment = "If enabled, will print out detailed logging info during startup")
 	public static boolean debugInfo = false;
-
-	@ConfigProperty(category = "general", comment = "If enabled, external recipes and modules will be forcibly reset to default.\nDisable to allow custom recipes and module values.")
-	public static boolean useInternalValues = false;
 
 	@ConfigProperty(category = "world", comment = "If true, mana pool dimension whitelist is instead a blacklist")
 	public static boolean isDimBlacklist = false;
 	
-	@ConfigProperty(category = "world", comment = "Whitelisted dimensions for mana pool generation.")
-	public static int[] manaPoolDimWhitelist = {0};
+	@ConfigProperty(category = "world", comment = "Dimensions that mana pools generate in.")
+	public static String[] manaPoolDimWhitelist = {"minecraft:overworld"};
 
 	@ConfigIntRange(min = 0, max = Integer.MAX_VALUE)
 	@ConfigProperty(category = "world", comment = "How rare the mana pool is in terms of 1 in X. Set to 0 to disable generation")
 	public static int manaPoolRarity = 25;
-
-	@ConfigProperty(category = "world", comment = "If you have a dimension ID conflict with this mod and something else, change this number")
-	public static int underworldID = 33;
-
-	@ConfigProperty(category = "world", comment = "If you have a dimension ID conflict with this mod and something else, change this number")
-	public static int torikkiID = 34;
 
 	@ConfigProperty(category = "world", comment = "Minimum fall speed required to have to smack a block into to teleport to the underworld (in blocks). Positive values disable teleporting")
 	public static double underworldFallSpeed = -2.7;

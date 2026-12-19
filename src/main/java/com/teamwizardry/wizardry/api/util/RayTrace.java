@@ -1,58 +1,55 @@
 package com.teamwizardry.wizardry.api.util;
 
-import com.google.common.base.Predicate;
-import net.minecraft.block.Block;
-import net.minecraft.block.material.Material;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.*;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
-import javax.annotation.Nonnull;
-import java.util.HashSet;
-import java.util.List;
+import javax.annotation.Nullable;
+import java.util.function.Predicate;
 
-/**
- * Copied from Wizardry
- */
+/** Looks along a line for the first block or entity. */
 public class RayTrace {
-
-	private final World world;
-	private final Vec3d slope;
-	private final Vec3d origin;
+	private final Level world;
+	private final Vec3 slope;
+	private final Vec3 origin;
 	private final double range;
-
-	private boolean skipBlocks = false;
-	private boolean skipEntities = false;
+	private boolean skipBlocks;
+	private boolean skipEntities;
 	private boolean returnLastUncollidableBlock = true;
-	private boolean ignoreBlocksWithoutBoundingBoxes = false;
-	private Predicate<Entity> predicateEntity;
-	private Predicate<Block> predicateBlock;
-	private HashSet<BlockPos> skipBlockList = new HashSet<>();
+	private boolean ignoreBlocksWithoutBoundingBoxes;
+	private Predicate<Entity> entityFilter = entity -> true;
+	private Predicate<Block> blockFilter = block -> true;
 
-	public RayTrace(@Nonnull World world, @Nonnull Vec3d slope, @Nonnull Vec3d origin, double range) {
+	public RayTrace(Level world, Vec3 slope, Vec3 origin, double range) {
 		this.world = world;
 		this.slope = slope;
 		this.origin = origin;
 		this.range = range;
 	}
 
-	public RayTrace addBlockToSkip(@Nonnull BlockPos pos) {
-		skipBlockList.add(pos);
+	public RayTrace setEntityFilter(Predicate<Entity> filter) {
+		entityFilter = filter;
 		return this;
 	}
 
-	public RayTrace setEntityFilter(Predicate<Entity> predicate) {
-		this.predicateEntity = predicate;
+	public RayTrace setBlockFilter(Predicate<Block> filter) {
+		blockFilter = filter;
 		return this;
 	}
 
-	public RayTrace setBlockFilter(Predicate<Block> predicate) {
-		this.predicateBlock = predicate;
-		return this;
-	}
-
+	/** Whether hitting nothing gives a miss. Otherwise it gives the block at the end of the line. */
 	public RayTrace setReturnLastUncollidableBlock(boolean returnLastUncollidableBlock) {
 		this.returnLastUncollidableBlock = returnLastUncollidableBlock;
 		return this;
@@ -68,185 +65,48 @@ public class RayTrace {
 		return this;
 	}
 
-	private boolean isOrigin(BlockPos pos) {
-		return (new BlockPos(origin) == pos);
-	}
-
-	/**
-	 * Credits to Masa on discord for providing the base of the code. I heavily modified it.
-	 * This raytracer will precisely trace entities and blocks (including misses) without snapping to any grid.
-	 *
-	 * @return The RaytraceResult.
-	 */
-	@Nonnull
-	public RayTraceResult trace() {
-		Vec3d lookVec = origin.add(slope.normalize().scale(range));
-
-		RayTraceResult entityResult = null;
-		RayTraceResult blockResult = null;// world.rayTraceBlocks(origin, lookVec, false, ignoreBlocksWithoutBoundingBoxes, returnLastUncollidableBlock);
-
-
-		if (!skipEntities) {
-			Entity targetEntity = null;
-			RayTraceResult entityTrace = null;
-			AxisAlignedBB bb = new AxisAlignedBB(origin.x, origin.y, origin.z, lookVec.x, lookVec.y, lookVec.z);
-			List<Entity> list = world.getEntitiesWithinAABB(Entity.class, bb.grow(range, range, range), input -> {
-				if (predicateEntity == null) return true;
-				else return predicateEntity.test(input);
-			});
-			double closest = 0.0D;
-
-			for (Entity entity : list) {
-				if (entity == null) continue;
-
-				bb = entity.getEntityBoundingBox();
-				RayTraceResult traceTmp = bb.calculateIntercept(lookVec, origin);
-
-				if (traceTmp != null) {
-					double tmp = origin.distanceTo(traceTmp.hitVec);
-
-					if (tmp < closest || closest == 0.0D) {
-						targetEntity = entity;
-						entityTrace = traceTmp;
-						closest = tmp;
-					}
-				}
-			}
-
-			if (targetEntity != null) entityResult = new RayTraceResult(targetEntity, entityTrace.hitVec);
-		}
-
-		if (!skipBlocks) blockResult = traceBlock(origin, lookVec);
-
-		if (blockResult == null)
-			blockResult = new RayTraceResult(
-					RayTraceResult.Type.BLOCK,
-					lookVec,
-					EnumFacing.getFacingFromVector((float) lookVec.x, (float) lookVec.y, (float) lookVec.z),
-					new BlockPos(lookVec));
-
-		return (entityResult != null && origin.distanceTo(entityResult.hitVec) < origin.distanceTo(blockResult.hitVec)) ? entityResult : blockResult;
-	}
-
-	private RayTraceResult traceBlock(@Nonnull Vec3d start, @Nonnull Vec3d end) {
-		RayTraceResult raytraceresult2 = null;
-
-		int i = MathHelper.floor(end.x);
-		int j = MathHelper.floor(end.y);
-		int k = MathHelper.floor(end.z);
-		int l = MathHelper.floor(start.x);
-		int i1 = MathHelper.floor(start.y);
-		int j1 = MathHelper.floor(start.z);
-
-		int k1 = 200;
-
-		while (k1-- >= 0) {
-			if (l == i && i1 == j && j1 == k) {
-				return returnLastUncollidableBlock ? raytraceresult2 : null;
-			}
-
-			boolean flag2 = true;
-			boolean flag = true;
-			boolean flag1 = true;
-			double d0 = 999.0D;
-			double d1 = 999.0D;
-			double d2 = 999.0D;
-
-			if (i > l) {
-				d0 = (double) l + 1.0D;
-			} else if (i < l) {
-				d0 = (double) l + 0.0D;
-			} else {
-				flag2 = false;
-			}
-
-			if (j > i1) {
-				d1 = (double) i1 + 1.0D;
-			} else if (j < i1) {
-				d1 = (double) i1 + 0.0D;
-			} else {
-				flag = false;
-			}
-
-			if (k > j1) {
-				d2 = (double) j1 + 1.0D;
-			} else if (k < j1) {
-				d2 = (double) j1 + 0.0D;
-			} else {
-				flag1 = false;
-			}
-
-			double d3 = 999.0D;
-			double d4 = 999.0D;
-			double d5 = 999.0D;
-			double d6 = end.x - start.x;
-			double d7 = end.y - start.y;
-			double d8 = end.z - start.z;
-
-			if (flag2) {
-				d3 = (d0 - start.x) / d6;
-			}
-
-			if (flag) {
-				d4 = (d1 - start.y) / d7;
-			}
-
-			if (flag1) {
-				d5 = (d2 - start.z) / d8;
-			}
-
-			if (d3 == -0.0D) {
-				d3 = -1.0E-4D;
-			}
-
-			if (d4 == -0.0D) {
-				d4 = -1.0E-4D;
-			}
-
-			if (d5 == -0.0D) {
-				d5 = -1.0E-4D;
-			}
-
-			EnumFacing enumfacing;
-
-			if (d3 < d4 && d3 < d5) {
-				enumfacing = i > l ? EnumFacing.WEST : EnumFacing.EAST;
-				start = new Vec3d(d0, start.y + d7 * d3, start.z + d8 * d3);
-			} else if (d4 < d5) {
-				enumfacing = j > i1 ? EnumFacing.DOWN : EnumFacing.UP;
-				start = new Vec3d(start.x + d6 * d4, d1, start.z + d8 * d4);
-			} else {
-				enumfacing = k > j1 ? EnumFacing.NORTH : EnumFacing.SOUTH;
-				start = new Vec3d(start.x + d6 * d5, start.y + d7 * d5, d2);
-			}
-
-			l = MathHelper.floor(start.x) - (enumfacing == EnumFacing.EAST ? 1 : 0);
-			i1 = MathHelper.floor(start.y) - (enumfacing == EnumFacing.UP ? 1 : 0);
-			j1 = MathHelper.floor(start.z) - (enumfacing == EnumFacing.SOUTH ? 1 : 0);
-
-			BlockPos targetPos = new BlockPos(l, i1, j1);
-			IBlockState targetState = world.getBlockState(targetPos);
-			Block targetBlock = targetState.getBlock();
-
-			if (!isOrigin(targetPos)) {
-				if (!ignoreBlocksWithoutBoundingBoxes || targetState.getMaterial() == Material.PORTAL || targetState.getCollisionBoundingBox(world, targetPos) != Block.NULL_AABB) {
-					if (targetBlock.canCollideCheck(targetState, false) && (predicateBlock == null || predicateBlock.test(targetBlock))) {
-						RayTraceResult raytraceresult1 = targetState.collisionRayTrace(world, targetPos, start, end);
-
-						if (raytraceresult1 != null) return raytraceresult1;
-
-					} else {
-						raytraceresult2 = new RayTraceResult(RayTraceResult.Type.MISS, start, enumfacing, targetPos);
-					}
-				}
-			}
-		}
-
-		return returnLastUncollidableBlock ? raytraceresult2 : null;
-	}
-
 	public RayTrace setSkipBlocks(boolean skipBlocks) {
 		this.skipBlocks = skipBlocks;
 		return this;
+	}
+
+	public HitResult trace() {
+		Vec3 end = origin.add(slope.normalize().scale(range));
+		HitResult block = skipBlocks ? null : traceBlock(end);
+		if (block == null) {
+			Direction side = Direction.getNearest(slope.x, slope.y, slope.z).getOpposite();
+			block = returnLastUncollidableBlock && !skipBlocks ? BlockHitResult.miss(end, side, BlockPos.containing(end)) : new BlockHitResult(end, side, BlockPos.containing(end), false);
+		}
+		HitResult entity = skipEntities ? null : traceEntity(end);
+		return entity != null && origin.distanceToSqr(entity.getLocation()) < origin.distanceToSqr(block.getLocation()) ? entity : block;
+	}
+
+	@Nullable
+	private HitResult traceEntity(Vec3 end) {
+		HitResult closest = null;
+		for (Entity entity : world.getEntities((Entity) null, new AABB(origin, end).inflate(1), entityFilter)) {
+			AABB box = entity.getBoundingBox();
+			Vec3 hit = box.contains(origin) ? origin : box.clip(origin, end).orElse(null);
+			if (hit != null && (closest == null || origin.distanceToSqr(hit) < origin.distanceToSqr(closest.getLocation()))) closest = new EntityHitResult(entity, hit);
+		}
+		return closest;
+	}
+
+	@Nullable
+	private HitResult traceBlock(Vec3 end) {
+		// The block that the line starts in is never hit. It can be a plant in front of the eyes, or the block that a chained spell just hit.
+		BlockPos start = BlockPos.containing(origin);
+		return BlockGetter.traverseBlocks(origin, end, this, (trace, pos) -> {
+			if (pos.equals(start)) return null;
+			BlockState state = world.getBlockState(pos);
+			if (state.isAir() || state.getBlock() instanceof LiquidBlock || !blockFilter.test(state.getBlock())) return null;
+			if (ignoreBlocksWithoutBoundingBoxes && !state.is(BlockTags.PORTALS) && state.getCollisionShape(world, pos).isEmpty()) return null;
+			return state.getShape(world, pos).clip(origin, end, pos);
+		}, trace -> null);
+	}
+
+	/** How far a spell caster can reach. */
+	public static double reach(@Nullable Entity caster) {
+		return caster instanceof Player player ? player.blockInteractionRange() : 5;
 	}
 }

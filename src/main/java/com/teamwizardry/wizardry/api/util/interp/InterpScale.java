@@ -1,9 +1,8 @@
 package com.teamwizardry.wizardry.api.util.interp;
 
 
-import com.teamwizardry.librarianlib.features.math.interpolate.InterpFunction;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.InterpFunction;
 
-import javax.annotation.Nonnull;
 import java.util.List;
 
 /**
@@ -25,13 +24,11 @@ public class InterpScale implements InterpFunction<Float> {
 		return Math.abs((start * (1 - v)) + (finish * v));
 	}
 
-	@Nonnull
 	@Override
 	public InterpFunction<Float> reverse() {
 		return null;
 	}
 
-	@Nonnull
 	@Override
 	public List<Float> list(int i) {
 		return null;

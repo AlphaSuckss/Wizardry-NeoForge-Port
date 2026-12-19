@@ -1,86 +1,59 @@
 package com.teamwizardry.wizardry.common.potion;
 
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.potion.PotionEffect;
-import net.minecraft.world.World;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.event.entity.living.LivingFallEvent;
-import net.minecraftforge.event.entity.player.PlayerFlyableFallEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import com.teamwizardry.wizardry.Wizardry;
+import com.teamwizardry.wizardry.init.ModPotions;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
-import javax.annotation.Nonnull;
-
-/**
- * Created by Demoniaque.
- */
+/** Slow falling, high jumps and walking on water. */
+@EventBusSubscriber(modid = Wizardry.MODID)
 public class PotionLowGrav extends PotionBase {
-
 	public PotionLowGrav() {
-		super("low_gravity", false, 0x469CD6);
-		MinecraftForge.EVENT_BUS.register(this);
+		super(MobEffectCategory.BENEFICIAL, 0x469CD6);
 	}
 
-	@Override
-	public boolean isReady(int duration, int amplifier) {
-		return true;
-	}
-
-	@Override
-	public void performEffect(@Nonnull EntityLivingBase entity, int amplifier) {
-		if (!entity.isPotionActive(this)) return;
-
-		double dist = -0.05;
-		double shift = 0.175;
-
-		World world = entity.world;
-		if (world.containsAnyLiquid(entity.getEntityBoundingBox().offset(0.0, dist + shift, 0.0)) && entity.motionY < 0.5) {
-			entity.motionY += 0.15;
-		} else if (world.containsAnyLiquid(entity.getEntityBoundingBox().offset(0.0, dist, 0.0)) && entity.motionY < 0.0) {
-			entity.motionY = 0.0;
-			entity.onGround = true;
-		} else if (world.containsAnyLiquid(entity.getEntityBoundingBox().offset(0.0, dist + entity.motionY - 0.05, 0.0)) && entity.motionY < 0.0) {
-			entity.setPosition(entity.posX, Math.floor(entity.posY), entity.posZ);
-			entity.motionY /= 5;
-			entity.onGround = true;
-		} else if (entity.motionY < 0) {
-			entity.motionY = Math.max(entity.motionY, amplifier * -0.1);
+	@SubscribeEvent
+	public static void tick(EntityTickEvent.Pre event) {
+		if (!(event.getEntity() instanceof LivingEntity entity)) return;
+		MobEffectInstance effect = entity.getEffect(ModPotions.LOW_GRAVITY);
+		if (effect == null) return;
+		Level world = entity.level();
+		AABB box = entity.getBoundingBox();
+		Vec3 motion = entity.getDeltaMovement();
+		if (motion.y < 0.5 && world.containsAnyLiquid(box.move(0, 0.125, 0))) {
+			entity.setDeltaMovement(motion.x, motion.y + 0.15, motion.z);
+		} else if (motion.y < 0 && world.containsAnyLiquid(box.move(0, -0.05, 0))) {
+			entity.setDeltaMovement(motion.x, 0, motion.z);
+			entity.setOnGround(true);
+		} else if (motion.y < 0 && world.containsAnyLiquid(box.move(0, motion.y - 0.1, 0))) {
+			entity.setPos(entity.getX(), Math.floor(entity.getY()), entity.getZ());
+			entity.setDeltaMovement(motion.x, motion.y / 5, motion.z);
+			entity.setOnGround(true);
+		} else if (motion.y < 0) {
+			entity.setDeltaMovement(motion.x, Math.max(motion.y, effect.getAmplifier() * -0.1), motion.z);
 		}
-
-		entity.fallDistance = 0f;
+		entity.fallDistance = 0;
 	}
 
 	@SubscribeEvent
-	public void jump(LivingEvent.LivingJumpEvent event) {
-		EntityLivingBase entity = event.getEntityLiving();
-		if (!entity.isPotionActive(this)) return;
-
-		PotionEffect effect = entity.getActivePotionEffect(this);
-		if (effect == null) return;
-
-		entity.motionY = effect.getAmplifier() / 3.0;
+	public static void jump(LivingEvent.LivingJumpEvent event) {
+		LivingEntity entity = event.getEntity();
+		MobEffectInstance effect = entity.getEffect(ModPotions.LOW_GRAVITY);
+		if (effect != null) entity.setDeltaMovement(entity.getDeltaMovement().x, Math.max(0.42, effect.getAmplifier() / 3.0), entity.getDeltaMovement().z);
 	}
 
 	@SubscribeEvent
-	public void fall(LivingFallEvent event) {
-		EntityLivingBase entity = event.getEntityLiving();
-		if (!entity.isPotionActive(this)) return;
-
-		PotionEffect effect = entity.getActivePotionEffect(this);
-		if (effect == null) return;
-
-		event.setDistance((float) (event.getDistance() / (effect.getAmplifier() + 0.5)));
-	}
-
-
-	@SubscribeEvent
-	public void flyableFall(PlayerFlyableFallEvent event) {
-		EntityLivingBase entity = event.getEntityLiving();
-		if (!entity.isPotionActive(this)) return;
-
-		PotionEffect effect = entity.getActivePotionEffect(this);
-		if (effect == null) return;
-
-		event.setDistance((float) (event.getDistance() / (effect.getAmplifier() + 0.5)));
+	public static void fall(LivingFallEvent event) {
+		MobEffectInstance effect = event.getEntity().getEffect(ModPotions.LOW_GRAVITY);
+		if (effect != null) event.setDistance((float) (event.getDistance() / (effect.getAmplifier() + 0.5)));
 	}
 }

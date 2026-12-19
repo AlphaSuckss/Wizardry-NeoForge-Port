@@ -1,10 +1,11 @@
 package com.teamwizardry.wizardry.common.module.effects;
 
-import com.teamwizardry.librarianlib.features.math.interpolate.StaticInterp;
-import com.teamwizardry.librarianlib.features.math.interpolate.numeric.InterpFloatInOut;
-import com.teamwizardry.librarianlib.features.particle.ParticleBuilder;
-import com.teamwizardry.librarianlib.features.particle.ParticleSpawner;
-import com.teamwizardry.librarianlib.features.particle.functions.InterpColorHSV;
+import com.teamwizardry.wizardry.api.util.PosUtils;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.StaticInterp;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.numeric.InterpFloatInOut;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleBuilder;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleSpawner;
+import com.teamwizardry.wizardry.lib.features.particle.functions.InterpColorHSV;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.NBTConstants;
 import com.teamwizardry.wizardry.api.spell.ILingeringModule;
@@ -16,20 +17,18 @@ import com.teamwizardry.wizardry.api.spell.module.IModuleEffect;
 import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceEffect;
 import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.api.util.interp.InterpScale;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.network.play.server.SPacketEntityVelocity;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.Level;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
 
 import static com.teamwizardry.wizardry.api.spell.SpellData.DefaultKeys.ENTITY_HIT;
 
@@ -45,48 +44,47 @@ public class ModuleEffectGravityWell implements IModuleEffect, ILingeringModule 
 	}
 
 	@Override
-	public boolean runOnStart(@Nonnull World world, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	public boolean runOnStart(Level world, SpellData spell, SpellRing spellRing) {
 		return spellRing.taxCaster(world, spell, true);
 	}
 
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Vec3d position = spell.getTarget(world);
+	public boolean run(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
+		Vec3 position = spell.getTarget(world);
 
 		if (position == null) return false;
 
 		double area = spellRing.getAttributeValue(world, AttributeRegistry.AREA, spell);
 
-		for (Entity entity : world.getEntitiesWithinAABBExcludingEntity(null, new AxisAlignedBB(new BlockPos(position)).grow(area, area, area))) {
+		final double upperMag = spellRing.getAttributeValue(world, AttributeRegistry.POTENCY, spell) / 50.0;
+		for (Entity entity : world.getEntities(null, new AABB(BlockPos.containing(position)).inflate(area, area, area))) {
 			if (entity == null) continue;
-			double dist = entity.getPositionVector().distanceTo(position);
+			double dist = entity.position().distanceTo(position);
 			if (dist < 2) continue;
 			if (dist > area) continue;
 
-			final double upperMag = spellRing.getAttributeValue(world, AttributeRegistry.POTENCY, spell) / 50.0;
 			final double scale = 1.5;
 			double mag = upperMag * (scale * dist / (-scale * dist - 1) + 1);
 
-			Vec3d dir = position.subtract(entity.getPositionVector()).normalize().scale(mag);
+			Vec3 dir = position.subtract(entity.position()).normalize().scale(mag);
 
-			entity.motionX += (dir.x);
-			entity.motionY += (dir.y);
-			entity.motionZ += (dir.z);
+			entity.setDeltaMovement(entity.getDeltaMovement().x + ((dir.x)), entity.getDeltaMovement().y, entity.getDeltaMovement().z);
+			entity.setDeltaMovement(entity.getDeltaMovement().x, entity.getDeltaMovement().y + ((dir.y)), entity.getDeltaMovement().z);
+			entity.setDeltaMovement(entity.getDeltaMovement().x, entity.getDeltaMovement().y, entity.getDeltaMovement().z + ((dir.z)));
 			entity.fallDistance = 0;
-			entity.velocityChanged = true;
+			entity.hurtMarked = true;
+			PosUtils.allowFloating(entity);
 
-			spell.addData(ENTITY_HIT, entity.getEntityId());
-			if (entity instanceof EntityPlayerMP)
-				((EntityPlayerMP) entity).connection.sendPacket(new SPacketEntityVelocity(entity));
+			spell.addData(ENTITY_HIT, entity.getId());
 		}
 
 		return true;
 	}
 
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Vec3d position = spell.getTarget(world);
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
+		Vec3 position = spell.getTarget(world);
 
 		if (position == null) return;
 
@@ -98,22 +96,22 @@ public class ModuleEffectGravityWell implements IModuleEffect, ILingeringModule 
 		ParticleSpawner.spawn(glitter, world, new StaticInterp<>(position), 10, 10, (aFloat, particleBuilder) -> {
 			particleBuilder.setScale((float) RandUtil.nextDouble(0.3, 1));
 			particleBuilder.setAlphaFunction(new InterpFloatInOut(0.3f, (float) RandUtil.nextDouble(0.6, 1)));
-			particleBuilder.setRender(new ResourceLocation(Wizardry.MODID, NBTConstants.MISC.SPARKLE_BLURRED));
+			particleBuilder.setRender(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
 			particleBuilder.setLifetime(RandUtil.nextInt(20, 30));
 			particleBuilder.setScaleFunction(new InterpScale(1, 0));
 
 			double radius = 1;
 			double theta = 2.0f * (float) Math.PI * RandUtil.nextFloat();
 			double r = radius * RandUtil.nextFloat();
-			double x = r * MathHelper.cos((float) theta);
-			double z = r * MathHelper.sin((float) theta);
-			particleBuilder.setPositionOffset(new Vec3d(x, RandUtil.nextDouble(-radius, radius), z).normalize().scale(RandUtil.nextFloat((float) ((maxPotency - potency) / maxPotency / 10.0))));
+			double x = r * Mth.cos((float) theta);
+			double z = r * Mth.sin((float) theta);
+			particleBuilder.setPositionOffset(new Vec3(x, RandUtil.nextDouble(-radius, radius), z).normalize().scale(RandUtil.nextFloat((float) ((maxPotency - potency) / maxPotency / 10.0))));
 			particleBuilder.addMotion(particleBuilder.getPositionOffset().scale(-1.0 / RandUtil.nextDouble(10, 30)));
 		});
 	}
 
 	@Override
-	public int getLingeringTime(World world, SpellData spell, SpellRing spellRing) {
+	public int getLingeringTime(Level world, SpellData spell, SpellRing spellRing) {
 		return (int) (spellRing.getAttributeValue(world, AttributeRegistry.DURATION, spell) * 10);
 	}
 }

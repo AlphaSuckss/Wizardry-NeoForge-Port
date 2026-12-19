@@ -1,14 +1,16 @@
 package com.teamwizardry.wizardry.common.core;
 
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import com.teamwizardry.wizardry.api.LightningGenerator;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.DamageSource;
-import net.minecraft.util.EntityDamageSource;
-import net.minecraft.util.math.Vec3d;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -20,17 +22,24 @@ public class LightningTracker {
 	private LinkedList<TrackingEntry> newEntries = new LinkedList<>();
 
 	private LightningTracker() {
-		MinecraftForge.EVENT_BUS.register(this);
+		NeoForge.EVENT_BUS.register(this);
 	}
 
-	public void addEntity(Vec3d origin, Entity target, Entity caster, double potency, double duration) {
-		double dist = target.getPositionVector().subtract(origin).length();
+	public void addEntity(Vec3 origin, Entity target, Entity caster, double potency, double duration) {
+		double dist = target.position().subtract(origin).length();
 		int numPoints = (int) (dist * LightningGenerator.POINTS_PER_DIST);
 		newEntries.add(new TrackingEntry(numPoints, potency, duration, caster, target));
 	}
 
 	@SubscribeEvent
-	public void tick(TickEvent.WorldTickEvent event) {
+	public void stop(ServerStoppedEvent event) {
+		entityToEntry.clear();
+		newEntries.clear();
+	}
+
+	@SubscribeEvent
+	public void tick(ServerTickEvent.Post event) {
+		if (newEntries.isEmpty() && entityToEntry.isEmpty()) return;
 		newEntries.forEach(e -> entityToEntry.put(e.getTarget(), e));
 		newEntries.clear();
 		
@@ -42,18 +51,20 @@ public class LightningTracker {
 			double duration = entry.getDuration();
 			
 			if (ticks > 0) {
-				entry.setTicks(ticks - 1);
+				// As fast as the bolt that players see.
+				entry.setTicks(ticks - 6);
 				return false;
 			}
 
-			entity.setFire((int) duration);
+			if (entity.isRemoved()) return true;
+			entity.igniteForSeconds((int) duration);
 		
-			int invTime = entity.hurtResistantTime;
-			entity.hurtResistantTime = 0;
-			if (caster instanceof EntityPlayer)
-				entity.attackEntityFrom(new EntityDamageSource("lightningbolt", caster), (float) potency);
-			else entity.attackEntityFrom(DamageSource.LIGHTNING_BOLT, (float) potency);
-			entity.hurtResistantTime = invTime;
+			int invTime = entity.invulnerableTime;
+			entity.invulnerableTime = 0;
+			if (caster instanceof Player)
+				entity.hurt(new DamageSource(entity.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DamageTypes.LIGHTNING_BOLT), caster), (float) potency);
+			else entity.hurt(entity.damageSources().lightningBolt(), (float) potency);
+			entity.invulnerableTime = invTime;
 			return true;
 		});
 	}

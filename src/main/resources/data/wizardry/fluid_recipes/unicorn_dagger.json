@@ -1,0 +1,21 @@
+{
+	"harp": false,
+	"input": {
+		"item": "wizardry:unicorn_horn"
+	},
+	"extraInputs": [
+		{
+			"tag": "c:ingots/gold"
+		},
+		{
+			"item": "wizardry:devil_dust"
+		},
+		{
+			"item": "minecraft:quartz_block"
+		}
+	],
+	"output": {
+		"id": "wizardry:unicorn_dagger",
+		"count": 1
+	}
+}

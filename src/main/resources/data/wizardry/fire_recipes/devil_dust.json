@@ -1,0 +1,9 @@
+{
+	"input": {
+		"tag": "c:dusts/redstone"
+	},
+	"output": {
+		"id": "wizardry:devil_dust",
+		"count": 1
+	}
+}

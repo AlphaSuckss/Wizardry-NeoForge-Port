@@ -1,24 +1,23 @@
 package com.teamwizardry.wizardry.common.network.pearlswapping;
 
-import com.teamwizardry.librarianlib.features.autoregister.PacketRegister;
-import com.teamwizardry.librarianlib.features.network.PacketBase;
-import com.teamwizardry.librarianlib.features.saving.Save;
 import com.teamwizardry.wizardry.api.item.BaublesSupport;
 import com.teamwizardry.wizardry.api.item.pearlswapping.IPearlStorageHolder;
 import com.teamwizardry.wizardry.api.item.pearlswapping.IPearlSwappable;
 import com.teamwizardry.wizardry.client.gui.pearlswap.GuiPearlSwap;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import com.teamwizardry.wizardry.lib.features.network.MessageContext;
+import com.teamwizardry.wizardry.lib.features.network.PacketBase;
+import com.teamwizardry.wizardry.lib.features.saving.Save;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-@PacketRegister(Side.CLIENT)
+import javax.annotation.Nullable;
+
 public class PacketUpdatePearlGUI extends PacketBase {
 
 	@Save
@@ -29,22 +28,22 @@ public class PacketUpdatePearlGUI extends PacketBase {
 	public int newPearlCount;
 	@Save
 	@Nullable
-	public NBTTagCompound swappableNBT;
+	public CompoundTag swappableNBT;
 	@Save
 	@Nullable
-	public NBTTagCompound storageNBT;
+	public CompoundTag storageNBT;
 
 	public PacketUpdatePearlGUI() {
 	}
 
-	public PacketUpdatePearlGUI(int originalPearlCount, int newPearlCount, @Nullable NBTTagCompound swappableNBT, @Nullable NBTTagCompound storageNBT) {
+	public PacketUpdatePearlGUI(int originalPearlCount, int newPearlCount, @Nullable CompoundTag swappableNBT, @Nullable CompoundTag storageNBT) {
 		this.originalPearlCount = originalPearlCount;
 		this.newPearlCount = newPearlCount;
 		this.swappableNBT = swappableNBT;
 		this.storageNBT = storageNBT;
 	}
 
-	public PacketUpdatePearlGUI(int originalPearlCount, int newPearlCount, int index, @Nullable NBTTagCompound swappableNBT, @Nullable NBTTagCompound storageNBT) {
+	public PacketUpdatePearlGUI(int originalPearlCount, int newPearlCount, int index, @Nullable CompoundTag swappableNBT, @Nullable CompoundTag storageNBT) {
 		this.originalPearlCount = originalPearlCount;
 		this.newPearlCount = newPearlCount;
 		this.index = index;
@@ -53,26 +52,26 @@ public class PacketUpdatePearlGUI extends PacketBase {
 	}
 
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void handle(@NotNull MessageContext ctx) {
-		GuiScreen currentScreen = Minecraft.getMinecraft().currentScreen;
-		EntityPlayer player = Minecraft.getMinecraft().player;
+	@OnlyIn(Dist.CLIENT)
+	public void handle(MessageContext ctx) {
+		Screen currentScreen = Minecraft.getInstance().screen;
+		Player player = Minecraft.getInstance().player;
 
 		if (swappableNBT != null) {
-			ItemStack heldItem = player.getHeldItemMainhand();
+			ItemStack heldItem = player.getMainHandItem();
 			if (heldItem.getItem() instanceof IPearlSwappable) {
-				heldItem.setTagCompound(swappableNBT);
+				NBTHelper.setNBT(heldItem, swappableNBT);
 			}
 		}
 
 		if (storageNBT != null) {
-			ItemStack heldItem = player.getHeldItemMainhand();
+			ItemStack heldItem = player.getMainHandItem();
 			if (heldItem.getItem() instanceof IPearlStorageHolder) {
-				heldItem.setTagCompound(storageNBT);
+				NBTHelper.setNBT(heldItem, storageNBT);
 			} else {
-				ItemStack stack = BaublesSupport.getItem(player, IPearlStorageHolder.class);
+				ItemStack stack = BaublesSupport.getPearlBelt(player);
 				if (stack.getItem() instanceof IPearlStorageHolder) {
-					stack.setTagCompound(storageNBT);
+					NBTHelper.setNBT(stack, storageNBT);
 				}
 			}
 		}

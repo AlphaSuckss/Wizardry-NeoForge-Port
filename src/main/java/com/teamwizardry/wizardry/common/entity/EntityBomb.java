@@ -1,134 +1,133 @@
 package com.teamwizardry.wizardry.common.entity;
 
-import com.teamwizardry.librarianlib.features.math.interpolate.StaticInterp;
-import com.teamwizardry.librarianlib.features.math.interpolate.numeric.InterpFloatInOut;
-import com.teamwizardry.librarianlib.features.particle.ParticleBuilder;
-import com.teamwizardry.librarianlib.features.particle.ParticleSpawner;
-import com.teamwizardry.librarianlib.features.utilities.client.ClientRunnable;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.NBTConstants;
 import com.teamwizardry.wizardry.api.util.PosUtils;
 import com.teamwizardry.wizardry.api.util.RandUtil;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.projectile.EntityThrowable;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.datasync.DataParameter;
-import net.minecraft.network.datasync.DataSerializers;
-import net.minecraft.network.datasync.EntityDataManager;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import com.teamwizardry.wizardry.api.util.interp.InterpScale;
+import com.teamwizardry.wizardry.init.ModEntities;
+import com.teamwizardry.wizardry.lib.features.base.item.ItemMod;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.StaticInterp;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.numeric.InterpFloatInOut;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleBuilder;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleSpawner;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.entity.EntityEvent;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.ThrowableProjectile;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
-import java.awt.*;
+import java.awt.Color;
 
-public class EntityBomb extends EntityThrowable {
+public class EntityBomb extends ThrowableProjectile {
+	/** 0 pulls everything in, 1 throws everything away. */
+	private static final EntityDataAccessor<Integer> DATA_BOMB_TYPE = SynchedEntityData.defineId(EntityBomb.class, EntityDataSerializers.INT);
 
-	public static final DataParameter<Integer> DATA_BOMB_TYPE = EntityDataManager.createKey(EntityBomb.class, DataSerializers.VARINT);
-
-	public EntityBomb(World worldIn) {
-		super(worldIn);
-		this.getDataManager().set(DATA_BOMB_TYPE, 0);
-		this.getDataManager().setDirty(DATA_BOMB_TYPE);
+	public EntityBomb(EntityType<? extends EntityBomb> type, Level level) {
+		super(type, level);
 	}
 
-	public EntityBomb(World worldIn, EntityLivingBase throwerIn) {
-		super(worldIn, throwerIn);
-	}
-
-	public EntityBomb(World worldIn, ItemStack bomb) {
-		super(worldIn);
+	public EntityBomb(Level level, LivingEntity thrower) {
+		super(ModEntities.BOMB, thrower, level);
 	}
 
 	public void setBombItem(ItemStack bomb) {
-		this.getDataManager().set(DATA_BOMB_TYPE, bomb.getItemDamage());
-		this.getDataManager().setDirty(DATA_BOMB_TYPE);
+		entityData.set(DATA_BOMB_TYPE, ItemMod.getVariant(bomb));
 	}
 
 	@Override
-	protected void entityInit() {
-		super.entityInit();
-		this.getDataManager().register(DATA_BOMB_TYPE, 0);
+	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+		builder.define(DATA_BOMB_TYPE, 0);
+	}
+
+	private Color getColor() {
+		if (entityData.get(DATA_BOMB_TYPE) == 1) return RandUtil.nextBoolean() ? Color.CYAN : Color.BLUE;
+		return RandUtil.nextBoolean() ? Color.RED : Color.ORANGE;
 	}
 
 	@Override
-	protected void onImpact(RayTraceResult result) {
-		if (getThrower() == null) return;
-		if (result.entityHit != null && getThrower() != null && getThrower().getEntityId() == result.entityHit.getEntityId())
+	protected void onHit(HitResult result) {
+		super.onHit(result);
+		if (level().isClientSide) return;
+		PosUtils.boom(level(), position(), null, 10, entityData.get(DATA_BOMB_TYPE) == 0);
+		level().broadcastEntityEvent(this, EntityEvent.DEATH);
+		discard();
+	}
+
+	@Override
+	public void handleEntityEvent(byte id) {
+		if (id != EntityEvent.DEATH) {
+			super.handleEntityEvent(id);
 			return;
+		}
+		boolean pull = entityData.get(DATA_BOMB_TYPE) == 0;
+		ParticleBuilder glitter = new ParticleBuilder(10);
+		glitter.setRender(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
+		glitter.setCollision(true);
+		glitter.setAcceleration(new Vec3(0, RandUtil.nextDouble(-0.03, -0.04), 0));
+		glitter.setCanBounce(true);
+		glitter.enableMotionCalculation();
+		ParticleSpawner.spawn(glitter, level(), new StaticInterp<>(position()), 500, 0, (i, build) -> {
+			build.setMotion(Vec3.ZERO);
+			build.setLifetime(RandUtil.nextInt(50, 100));
+			build.setAlphaFunction(new InterpFloatInOut(RandUtil.nextFloat(), RandUtil.nextFloat()));
+			build.setScale(RandUtil.nextFloat(0.2f, 1));
+			double radius = pull ? RandUtil.nextDouble(20, 40) : RandUtil.nextDouble(1, 3);
+			double theta = 2 * Math.PI * RandUtil.nextFloat();
+			double r = radius * RandUtil.nextFloat();
+			Vec3 offset = new Vec3(r * Math.cos(theta), RandUtil.nextDouble(-radius, radius), r * Math.sin(theta));
+			if (pull) {
+				build.setPositionOffset(offset);
+				build.addMotion(offset.scale(-1 / RandUtil.nextDouble(10, 30)));
+			} else build.addMotion(offset);
+			build.setColor(getColor());
+		});
+	}
 
-		int type = getDataManager().get(DATA_BOMB_TYPE);
-
-		if (type == 0) PosUtils.boom(getEntityWorld(), getPositionVector(), null, 10, true);
-		else PosUtils.boom(getEntityWorld(), getPositionVector(), null, 10, false);
-
-		ClientRunnable.run(new ClientRunnable() {
-			@SideOnly(Side.CLIENT)
-			@Override
-			public void runIfClient() {
-
-				Color color, color2;
-				if (type == 1) {
-					color = Color.CYAN;
-					color2 = Color.BLUE;
-				} else {
-					color = Color.RED;
-					color2 = Color.ORANGE;
-				}
-
-				ParticleBuilder glitter = new ParticleBuilder(10);
-				glitter.setRender(new ResourceLocation(Wizardry.MODID, NBTConstants.MISC.SPARKLE_BLURRED));
-				glitter.setCollision(true);
-				glitter.setAcceleration(new Vec3d(0, RandUtil.nextDouble(-0.03, -0.04), 0));
-				glitter.setCanBounce(true);
-				glitter.enableMotionCalculation();
-				ParticleSpawner.spawn(glitter, world, new StaticInterp<>(getPositionVector()), 500, 0, (i, build) -> {
-					build.setMotion(Vec3d.ZERO);
-					build.setLifetime(RandUtil.nextInt(50, 100));
-					build.setAlphaFunction(new InterpFloatInOut(RandUtil.nextFloat(), RandUtil.nextFloat()));
-					build.setScale(RandUtil.nextFloat(0.2f, 1));
-
-					if (type == 0) {
-						double radius = RandUtil.nextDouble(20, 40);
-						double theta = 2.0f * (float) Math.PI * RandUtil.nextFloat();
-						double r = radius * RandUtil.nextFloat();
-						double x = r * MathHelper.cos((float) theta);
-						double z = r * MathHelper.sin((float) theta);
-						build.setPositionOffset(new Vec3d(x, RandUtil.nextDouble(-radius, radius), z));
-						build.addMotion(build.getPositionOffset().scale(-1.0 / RandUtil.nextDouble(10, 30)));
-					} else {
-						double radius = RandUtil.nextDouble(1, 3);
-						double theta = 2.0f * (float) Math.PI * RandUtil.nextFloat();
-						double r = radius * RandUtil.nextFloat();
-						double x = r * MathHelper.cos((float) theta);
-						double z = r * MathHelper.sin((float) theta);
-						build.addMotion(new Vec3d(x, RandUtil.nextDouble(-radius, radius), z));
-					}
-					if (RandUtil.nextBoolean()) build.setColor(color);
-					else build.setColor(color2);
-				});
-
-			}
+	@Override
+	public void tick() {
+		super.tick();
+		if (!level().isClientSide) return;
+		ParticleBuilder glitter = new ParticleBuilder(10);
+		glitter.setAlphaFunction(new InterpFloatInOut(0f, 0.3f));
+		glitter.setRender(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
+		glitter.enableMotionCalculation();
+		glitter.setCollision(true);
+		glitter.setCanBounce(true);
+		glitter.setAcceleration(new Vec3(0, -0.015, 0));
+		ParticleSpawner.spawn(glitter, level(), new StaticInterp<>(position().add(getDeltaMovement())), 10, 0, (i, build) -> {
+			build.setScaleFunction(new InterpScale((float) RandUtil.nextDouble(0.3, 0.8), 0));
+			build.setLifetime(RandUtil.nextInt(40, 60));
+			build.addMotion(new Vec3(RandUtil.nextDouble(-0.03, 0.03), RandUtil.nextDouble(-0.01, 0.05), RandUtil.nextDouble(-0.03, 0.03)));
+			build.setColor(getColor());
 		});
 
-		setDead();
+		ParticleBuilder glow = new ParticleBuilder(20);
+		glow.setRender(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
+		glow.setAlphaFunction(new InterpFloatInOut(0f, 1f));
+		ParticleSpawner.spawn(glow, level(), new StaticInterp<>(position()), 10, 0, (i, build) -> {
+			build.setScale(RandUtil.nextFloat(0.5f, 2));
+			build.setLifetime(RandUtil.nextInt(5, 10));
+			build.setColor(getColor());
+		});
 	}
 
 	@Override
-	public void readEntityFromNBT(NBTTagCompound compound) {
-		super.readEntityFromNBT(compound);
-
-		this.getDataManager().set(DATA_BOMB_TYPE, compound.getInteger("bomb_type"));
-		this.getDataManager().setDirty(DATA_BOMB_TYPE);
+	public void readAdditionalSaveData(CompoundTag compound) {
+		super.readAdditionalSaveData(compound);
+		entityData.set(DATA_BOMB_TYPE, compound.getInt("bomb_type"));
 	}
 
 	@Override
-	public void writeEntityToNBT(NBTTagCompound compound) {
-		super.writeEntityToNBT(compound);
-		compound.setInteger("bomb_type", getDataManager().get(DATA_BOMB_TYPE));
+	public void addAdditionalSaveData(CompoundTag compound) {
+		super.addAdditionalSaveData(compound);
+		compound.putInt("bomb_type", entityData.get(DATA_BOMB_TYPE));
 	}
 }

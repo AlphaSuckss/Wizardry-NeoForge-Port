@@ -1,90 +1,50 @@
 package com.teamwizardry.wizardry.api.structure;
 
-import com.teamwizardry.librarianlib.features.structure.Structure;
-import com.teamwizardry.librarianlib.features.structure.TemplateBlockAccess;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.EnumSkyBlock;
-import net.minecraft.world.IBlockAccess;
-import net.minecraft.world.WorldType;
-import net.minecraft.world.biome.Biome;
-import org.jetbrains.annotations.NotNull;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.state.BlockState;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
-/**
- * The whole purpose of this class is to make getTemplateBlocks public
- */
-public class WizardryStructure extends Structure {
-
-	private final WizardryStructureBlockAccess wizardryAccess;
-
-	public WizardryStructure(@Nonnull ResourceLocation loc) {
-		super(loc);
-
-		wizardryAccess = new WizardryStructureBlockAccess(blockAccess);
+/** A multiblock. Positions are relative to the block in charge of it. Air is not part of it. */
+public class WizardryStructure {
+	public record Part(BlockPos pos, BlockState state) {
 	}
 
-	public WizardryStructureBlockAccess getWizardryAccess() {
-		return wizardryAccess;
+	private final List<Part> parts = new ArrayList<>();
+
+	/** The file has a list of block states, and a list of x, y, z and index in that list. */
+	public WizardryStructure(ResourceLocation location, BlockPos origin) {
+		String path = "/data/" + location.getNamespace() + "/schematics/" + location.getPath() + ".json";
+		try (InputStream stream = WizardryStructure.class.getResourceAsStream(path)) {
+			if (stream == null) throw new IOException("Missing " + path);
+			JsonObject json = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+			List<BlockState> palette = new ArrayList<>();
+			for (JsonElement state : json.getAsJsonArray("palette"))
+				palette.add(BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), state.getAsString(), false).blockState());
+			for (JsonElement block : json.getAsJsonArray("blocks")) {
+				JsonArray values = block.getAsJsonArray();
+				BlockPos pos = new BlockPos(values.get(0).getAsInt(), values.get(1).getAsInt(), values.get(2).getAsInt()).subtract(origin);
+				parts.add(new Part(pos, palette.get(values.get(3).getAsInt())));
+			}
+		} catch (IOException | CommandSyntaxException e) {
+			throw new IllegalStateException("Could not load the structure " + location, e);
+		}
 	}
 
-	public static class WizardryStructureBlockAccess implements IBlockAccess {
-
-		private final TemplateBlockAccess originalAccess;
-
-		WizardryStructureBlockAccess(TemplateBlockAccess originalAccess) {
-			this.originalAccess = originalAccess;
-		}
-
-		@Nullable
-		@Override
-		public TileEntity getTileEntity(@NotNull BlockPos pos) {
-			return originalAccess.getTileEntity(pos);
-		}
-
-		@Override
-		public int getCombinedLight(@NotNull BlockPos pos, int lightValue) {
-			int sky = EnumSkyBlock.SKY.defaultLightValue;
-			int block = Math.max(EnumSkyBlock.BLOCK.defaultLightValue, lightValue);
-			return sky << 20 | block << 4;
-		}
-
-		@NotNull
-		@Override
-		public IBlockState getBlockState(@NotNull BlockPos pos) {
-			return originalAccess.getBlockState(pos);
-		}
-
-		@Override
-		public boolean isAirBlock(@NotNull BlockPos pos) {
-			return originalAccess.isAirBlock(pos);
-		}
-
-		@NotNull
-		@Override
-		public Biome getBiome(@NotNull BlockPos pos) {
-			return originalAccess.getBiome(pos);
-		}
-
-		@Override
-		public int getStrongPower(@NotNull BlockPos pos, @NotNull EnumFacing direction) {
-			return originalAccess.getStrongPower(pos, direction);
-		}
-
-		@NotNull
-		@Override
-		public WorldType getWorldType() {
-			return originalAccess.getWorldType();
-		}
-
-		@Override
-		public boolean isSideSolid(@NotNull BlockPos pos, @NotNull EnumFacing side, boolean _default) {
-			return originalAccess.isSideSolid(pos, side, _default);
-		}
+	public List<Part> getParts() {
+		return parts;
 	}
 }

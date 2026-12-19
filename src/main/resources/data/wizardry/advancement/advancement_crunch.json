@@ -1,0 +1,23 @@
+{
+	"display": {
+		"icon": {
+			"id": "minecraft:bedrock"
+		},
+		"title": {
+			"translate": "advancement.wizardry.crunch"
+		},
+		"description": {
+			"translate": "advancement.wizardry.crunch.desc",
+			"italic": true
+		}
+	},
+	"parent": "wizardry:advancement_book",
+	"criteria": {
+		"go_to_underworld": {
+			"trigger": "minecraft:changed_dimension",
+			"conditions": {
+				"to": "wizardry:underworld"
+			}
+		}
+	}
+}

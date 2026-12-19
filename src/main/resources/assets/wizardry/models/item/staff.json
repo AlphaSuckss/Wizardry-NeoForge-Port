@@ -1,7 +1,15 @@
 {
-  "parent": "item/handheld",
-  "textures": {
-    "layer0": "wizardry:items/empty",
-    "layer1": "wizardry:items/staff"
-  }
+	"parent": "item/handheld",
+	"textures": {
+		"layer0": "wizardry:items/empty",
+		"layer1": "wizardry:items/staff"
+	},
+	"overrides": [
+		{
+			"predicate": {
+				"wizardry:variant": 1
+			},
+			"model": "wizardry:item/staff_pearl"
+		}
+	]
 }

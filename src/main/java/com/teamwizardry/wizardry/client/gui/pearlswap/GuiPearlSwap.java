@@ -1,17 +1,6 @@
 package com.teamwizardry.wizardry.client.gui.pearlswap;
 
-import com.teamwizardry.librarianlib.core.LibrarianLib;
-import com.teamwizardry.librarianlib.core.client.ClientTickHandler;
-import com.teamwizardry.librarianlib.features.animator.Animator;
-import com.teamwizardry.librarianlib.features.animator.Easing;
-import com.teamwizardry.librarianlib.features.animator.animations.BasicAnimation;
-import com.teamwizardry.librarianlib.features.animator.animations.ScheduledEventAnimation;
-import com.teamwizardry.librarianlib.features.gui.GuiBase;
-import com.teamwizardry.librarianlib.features.gui.component.GuiComponentEvents;
-import com.teamwizardry.librarianlib.features.gui.components.ComponentVoid;
-import com.teamwizardry.librarianlib.features.math.Vec2d;
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
-import com.teamwizardry.librarianlib.features.sprite.Sprite;
+import com.mojang.blaze3d.platform.Window;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.ConfigValues;
 import com.teamwizardry.wizardry.api.item.BaublesSupport;
@@ -28,27 +17,42 @@ import com.teamwizardry.wizardry.common.network.pearlswapping.PacketRemovePearlF
 import com.teamwizardry.wizardry.common.network.pearlswapping.PacketSuccPearlsToStorageHolder;
 import com.teamwizardry.wizardry.common.network.pearlswapping.PacketSwapPearl;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import kotlin.jvm.functions.Function2;
+import com.teamwizardry.wizardry.lib.core.LibrarianLib;
+import com.teamwizardry.wizardry.lib.core.client.ClientTickHandler;
+import com.teamwizardry.wizardry.lib.features.animator.Animator;
+import com.teamwizardry.wizardry.lib.features.animator.Easing;
+import com.teamwizardry.wizardry.lib.features.animator.animations.BasicAnimation;
+import com.teamwizardry.wizardry.lib.features.animator.animations.ScheduledEventAnimation;
+import com.teamwizardry.wizardry.lib.features.gui.GuiBase;
+import com.teamwizardry.wizardry.lib.features.gui.component.GuiComponentEvents;
+import com.teamwizardry.wizardry.lib.features.gui.components.ComponentVoid;
+import com.teamwizardry.wizardry.lib.features.math.Vec2d;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
+import com.teamwizardry.wizardry.lib.features.sprite.Sprite;
+import com.teamwizardry.wizardry.lib.gl.BufferBuilder;
+import com.teamwizardry.wizardry.lib.gl.DefaultVertexFormats;
+import com.teamwizardry.wizardry.lib.gl.GlStateManager;
+import com.teamwizardry.wizardry.lib.gl.Tessellator;
+import com.teamwizardry.wizardry.lib.gl.Text;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.entity.EntityPlayerSP;
-import net.minecraft.client.gui.ScaledResolution;
-import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraftforge.items.IItemHandler;
-import org.lwjgl.input.Mouse;
+import net.minecraft.client.MouseHandler;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.items.IItemHandler;
 import org.lwjgl.opengl.GL11;
 
 import java.awt.*;
 import java.io.IOException;
 import java.util.List;
+import java.util.function.BiFunction;
 
 import static java.lang.Math.PI;
 
@@ -57,7 +61,7 @@ public class GuiPearlSwap extends GuiBase {
 	/**
 	 * Background base for spell component icons.
 	 */
-	private static final Sprite spritePlate = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/plate.png"));
+	private static final Sprite spritePlate = new Sprite(Wizardry.location("textures/gui/worktable/plate.png"));
 	public final float[] slotRadii = new float[ConfigValues.pearlBeltInvSize];
 	public final float[] itemDilaters = new float[ConfigValues.pearlBeltInvSize];
 	private final Animator ANIMATOR = new Animator();
@@ -73,6 +77,7 @@ public class GuiPearlSwap extends GuiBase {
 	private BasicAnimation<GuiPearlSwap> colorAnim = new BasicAnimation<>(this, "color");
 	private String centerText;
 	private boolean lock = false;
+	private int lockTicks;
 
 	public GuiPearlSwap() {
 		super(100, 100);
@@ -94,43 +99,35 @@ public class GuiPearlSwap extends GuiBase {
 		}
 		ANIMATOR.add(colorAnim, heartBeatAnim);
 
-		updateText(Minecraft.getMinecraft().player.getHeldItemMainhand(), pearlStorageStack, pearlStorage);
+		updateText(Minecraft.getInstance().player.getMainHandItem(), pearlStorageStack, pearlStorage);
 
 		componentCentralCircle.BUS.hook(GuiComponentEvents.ComponentTickEvent.class, event -> {
-			if (lock) return;
+			if (lock) {
+				// The server does not answer when the belt is gone.
+				if (++lockTicks > 40) unlock();
+				return;
+			}
 
 			ItemStack stack = getStorageHolderStack();
 			if (stack.isEmpty()) return;
 			IPearlStorageHolder holder = (IPearlStorageHolder) stack.getItem();
 
-			updateText(Minecraft.getMinecraft().player.getHeldItemMainhand(), stack, holder);
+			updateText(Minecraft.getInstance().player.getMainHandItem(), stack, holder);
 
 			runAnimations();
 
-			double mouseX = Mouse.getEventX() - mc.displayWidth / 2.0;
-			double mouseY = (Mouse.getEventY() - mc.displayHeight / 2.0) * -1;
-
-			Vec2d vec = new Vec2d(mouseX, mouseY);
-			if (vec.length() <= componentCentralCircle.getSize().getX() * new ScaledResolution(Minecraft.getMinecraft()).getScaleFactor()) {
-
+			Vec2d mouse = getMouseFromCenter();
+			if (mouse.length() <= componentCentralCircle.getSize().getX()) {
 				unSelectAll();
 				return;
 			}
-
-			double relativeMX = (Mouse.getEventX() / (double) this.mc.displayWidth) / 0.5 - 1;
-			double relativeMY = ((Mouse.getEventY() / (double) this.mc.displayHeight) / 0.5 - 1) * -1;
-			if (mc.displayWidth > mc.displayHeight) {
-				relativeMY *= this.mc.displayHeight / (double) this.mc.displayWidth;
-			} else if (mc.displayHeight > mc.displayWidth) {
-				relativeMX *= mc.displayWidth / (double) mc.displayHeight;
-			}
-			double pointerAngle = (Math.atan2(relativeMY, relativeMX) + (PI * 2)) % (PI * 2.0);
+			double pointerAngle = getAngle(mouse);
 
 			int pearlCount = Math.max(holder.getPearlCount(stack), 0);
 			if (pearlCount != 0) {
 
 				double anglePerColor = 2.0 * PI / (double) pearlCount;
-				int pointerIndex = (int) (pointerAngle / anglePerColor);
+				int pointerIndex = Math.min((int) (pointerAngle / anglePerColor), pearlCount - 1);
 
 				select(pointerIndex);
 			}
@@ -150,50 +147,49 @@ public class GuiPearlSwap extends GuiBase {
 		});
 	}
 
+	/** Where the mouse is, in GUI pixels from the middle of the screen. */
+	private static Vec2d getMouseFromCenter() {
+		MouseHandler mouse = Minecraft.getInstance().mouseHandler;
+		Window window = Minecraft.getInstance().getWindow();
+		return new Vec2d((mouse.xpos() / window.getScreenWidth() - 0.5) * window.getGuiScaledWidth(), (mouse.ypos() / window.getScreenHeight() - 0.5) * window.getGuiScaledHeight());
+	}
+
+	private static double getAngle(Vec2d mouse) {
+		return (Math.atan2(mouse.getY(), mouse.getX()) + PI * 2) % (PI * 2);
+	}
+
 	@Override
-	protected void mouseClicked(int x, int y, int mouseButton) throws IOException {
+	public boolean mouseClicked(double x, double y, int mouseButton) {
 		super.mouseClicked(x, y, mouseButton);
+		if (mouseButton == 0 && !lock) click();
+		return true;
+	}
 
-		if (mouseButton != 0 || lock) return;
+	private void click() {
 
-		EntityPlayer player = Minecraft.getMinecraft().player;
-		ItemStack heldItem = player.getHeldItemMainhand();
+		Player player = Minecraft.getInstance().player;
+		ItemStack heldItem = player.getMainHandItem();
 
 		ItemStack stack = getStorageHolderStack();
-		if (stack.isEmpty()) return;
+		if (stack.isEmpty() || componentCentralCircle == null) return;
 		IPearlStorageHolder holder = (IPearlStorageHolder) stack.getItem();
 
 		IItemHandler handler = holder.getPearls(stack);
 		if (handler == null) return;
 
 
-		double mouseX = Mouse.getEventX() - mc.displayWidth / 2.0;
-		double mouseY = (Mouse.getEventY() - mc.displayHeight / 2.0) * -1;
-
-		Vec2d vec = new Vec2d(mouseX, mouseY);
-		if (vec.length() <= componentCentralCircle.getSize().getX() * new ScaledResolution(Minecraft.getMinecraft()).getScaleFactor()) {
-
-			if (heldItem.getItem() instanceof IPearlStorageHolder) {
-				succPearlsToBelt();
-			}
-
+		Vec2d mouse = getMouseFromCenter();
+		if (mouse.length() <= componentCentralCircle.getSize().getX()) {
+			if (heldItem.getItem() instanceof IPearlStorageHolder) succPearlsToBelt();
 			return;
 		}
-
-		double relativeMX = (Mouse.getEventX() / (double) this.mc.displayWidth) / 0.5 - 1;
-		double relativeMY = ((Mouse.getEventY() / (double) this.mc.displayHeight) / 0.5 - 1) * -1;
-		if (mc.displayWidth > mc.displayHeight) {
-			relativeMY *= this.mc.displayHeight / (double) this.mc.displayWidth;
-		} else if (mc.displayHeight > mc.displayWidth) {
-			relativeMX *= mc.displayWidth / (double) mc.displayHeight;
-		}
-		double pointerAngle = (Math.atan2(relativeMY, relativeMX) + (PI * 2)) % (PI * 2.0);
+		double pointerAngle = getAngle(mouse);
 
 		int pearlCount = Math.max(holder.getPearlCount(stack), 0);
 		if (pearlCount != 0) {
 
 			double anglePerColor = 2.0 * PI / (double) pearlCount;
-			int pointerIndex = (int) (pointerAngle / anglePerColor);
+			int pointerIndex = Math.min((int) (pointerAngle / anglePerColor), pearlCount - 1);
 
 			if (heldItem.getItem() instanceof IPearlStorageHolder) {
 				popPearlFromBelt(pointerIndex);
@@ -211,21 +207,22 @@ public class GuiPearlSwap extends GuiBase {
 			if (itemHandler != null) {
 				if (heldItem.getItem() instanceof IPearlStorageHolder) {
 					if (count >= itemHandler.getSlots()) {
-						centerText = LibrarianLib.PROXY.translate("wizardry.pearlui.belt_full") + "\n\n" + LibrarianLib.PROXY.translate("wizardry.pearlui.pop_pearls");
+						centerText = I18n.get("wizardry.pearlui.belt_full") + "\n\n" + I18n.get("wizardry.pearlui.pop_pearls");
 					} else {
-						centerText = LibrarianLib.PROXY.translate("wizardry.pearlui.pop_pearls") + "\n\n" + LibrarianLib.PROXY.translate("wizardry.pearlui.attach_pearls");
+						centerText = I18n.get("wizardry.pearlui.pop_pearls") + "\n\n" + I18n.get("wizardry.pearlui.attach_pearls");
 					}
 				} else if (heldItem.getItem() instanceof IPearlSwappable) {
-					centerText = LibrarianLib.PROXY.translate("wizardry.pearlui.pop_pearls");
+					centerText = I18n.get("wizardry.pearlui.pop_pearls");
 				}
 			}
 		} else if (heldItem.getItem() instanceof IPearlStorageHolder) {
-			centerText = LibrarianLib.PROXY.translate("wizardry.pearlui.attach_pearls");
+			centerText = I18n.get("wizardry.pearlui.attach_pearls");
 		}
 	}
 
 	public void lock() {
 		lock = true;
+		lockTicks = 0;
 		unSelectAll();
 		new BasicAnimation<>(this, "lockTransition").to(1f).ease(Easing.easeOutQuint).duration(20).addTo(ANIMATOR);
 	}
@@ -238,7 +235,7 @@ public class GuiPearlSwap extends GuiBase {
 	public void update(int originalPearlCount, int newPearlCount, int index) {
 		unlock();
 
-		EntityPlayer player = Minecraft.getMinecraft().player;
+		Player player = Minecraft.getInstance().player;
 
 		if (originalPearlCount != newPearlCount) {
 			if (originalPearlCount == 0) {
@@ -250,13 +247,14 @@ public class GuiPearlSwap extends GuiBase {
 					ANIMATOR.add(new ScheduledEventAnimation(10, this::dilateItems));
 			}
 
-			player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.POP, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+			player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.POP, SoundSource.NEUTRAL, 1f, 1f, false);
 		} else if (newPearlCount != 0 && index != -1) {
+			if (index >= itemDilaters.length) return;
 			contractItem(index);
 			ANIMATOR.add(new ScheduledEventAnimation(10, () -> dilateItem(index)));
-			player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.POP, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+			player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.POP, SoundSource.NEUTRAL, 1f, 1f, false);
 		} else {
-			player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.SPELL_FAIL, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+			player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.SPELL_FAIL, SoundSource.NEUTRAL, 1f, 1f, false);
 		}
 
 		double centerRad = newPearlCount == 0 ? getGuiHeight() : getGuiHeight() * 0.75;
@@ -265,9 +263,9 @@ public class GuiPearlSwap extends GuiBase {
 	}
 
 	private ItemStack getStorageHolderStack() {
-		EntityPlayer player = Minecraft.getMinecraft().player;
+		Player player = Minecraft.getInstance().player;
 
-		ItemStack heldItem = player.getHeldItemMainhand();
+		ItemStack heldItem = player.getMainHandItem();
 
 		if (heldItem.getItem() instanceof IPearlStorageHolder) {
 
@@ -275,7 +273,7 @@ public class GuiPearlSwap extends GuiBase {
 
 		} else if (heldItem.getItem() instanceof IPearlSwappable) {
 
-			return BaublesSupport.getItem(player, IPearlStorageHolder.class);
+			return BaublesSupport.getPearlBelt(player);
 		} else return ItemStack.EMPTY;
 	}
 
@@ -298,11 +296,17 @@ public class GuiPearlSwap extends GuiBase {
 		for (int i = 0; i < slotRadiusAnimations.length; i++) unSelect(i);
 	}
 
-	private void unSelect(int i) {
-		if (slotRadii[i] == 0f) return;
+	private final float[] slotTargets = new float[ConfigValues.pearlBeltInvSize];
 
-		if (slotRadiusAnimations[i] != null)
-			slotRadiusAnimations[i] = null;
+	/** Whether a slot is on its way there. If not, it will be. */
+	private boolean isMovingTo(int i, float target) {
+		if (slotTargets[i] == target && slotRadiusAnimations[i] != null && !slotRadiusAnimations[i].getFinished()) return true;
+		slotTargets[i] = target;
+		return false;
+	}
+
+	private void unSelect(int i) {
+		if (slotRadii[i] == 0f || isMovingTo(i, 0)) return;
 
 		slotRadiusAnimations[i] = (BasicAnimation) new BasicAnimation<>(this, "slotRadii[" + i + "]").to(0f).ease(Easing.easeOutQuint).duration(10).addTo(ANIMATOR);
 	}
@@ -312,10 +316,7 @@ public class GuiPearlSwap extends GuiBase {
 			if (i != j) unSelect(j);
 		}
 
-		if (slotRadii[i] == 1f) return;
-
-		if (slotRadiusAnimations[i] != null)
-			slotRadiusAnimations[i] = null;
+		if (slotRadii[i] == 1f || isMovingTo(i, 1)) return;
 
 		slotRadiusAnimations[i] = (BasicAnimation) new BasicAnimation<>(this, "slotRadii[" + i + "]").to(1f).ease(Easing.easeOutQuint).duration(10).addTo(ANIMATOR);
 	}
@@ -372,51 +373,50 @@ public class GuiPearlSwap extends GuiBase {
 			float anglePerSegment = anglePerColor / numSegmentsPerArc;
 			float angle = 0;
 
-			for (int j = 0; j < pearlCount; j++) {
+			for (int j = 0; j < pearlCount; j++, angle += anglePerColor) {
 				ItemStack pearl = handler.getStackInSlot(j);
 				if (!(pearl.getItem() instanceof INacreProduct)) continue;
 				INacreProduct product = (INacreProduct) pearl.getItem();
-				Function2<ItemStack, Integer, Integer> function = product.getItemColorFunction();
+				BiFunction<ItemStack, Integer, Integer> function = product.getItemColorFunction();
 				if (function == null) continue;
 
-				int colorInt = function.invoke(pearl, 0);
+				int colorInt = function.apply(pearl, 0);
 				Color color = new Color(colorInt);
 
 				double outerRadius = parasolGradientRadius + (slotRadii[j]);// + (scrollSlot == j ? SELECTOR_SHIFT : 0);
 
 				GlStateManager.pushMatrix();
-				int thing1 = GL11.glGetInteger(GL11.GL_ALPHA_TEST_FUNC);
-				float thing2 = GL11.glGetFloat(GL11.GL_ALPHA_TEST_REF);
-
-				GlStateManager.shadeModel(GL11.GL_SMOOTH);
-				GlStateManager.alphaFunc(GL11.GL_ALWAYS, 1);
-				GlStateManager.enableAlpha();
 				GlStateManager.enableBlend();
 				GlStateManager.disableTexture2D();
+				GlStateManager.disableCull();
 
 				GlStateManager.translate(getGuiWidth() / 2.0, getGuiHeight() / 2.0, 0);
 
 				bb.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
 				for (int i = 0; i < numSegmentsPerArc; i++) {
 					float currentAngle = i * anglePerSegment + angle;
-					bb.pos(innerRadius * MathHelper.cos(currentAngle), innerRadius * MathHelper.sin(currentAngle), 0).color(color.getRed(), color.getGreen(), color.getBlue(), (int) (itemDilaters[j] * 255)).endVertex();
-					bb.pos(innerRadius * MathHelper.cos(currentAngle + anglePerSegment), innerRadius * MathHelper.sin(currentAngle + anglePerSegment), 0).color(color.getRed(), color.getGreen(), color.getBlue(), (int) (itemDilaters[j] * 255)).endVertex();
-					bb.pos(outerRadius * MathHelper.cos(currentAngle + anglePerSegment), outerRadius * MathHelper.sin(currentAngle + anglePerSegment), 0).color(color.getRed(), color.getGreen(), color.getBlue(), 0).endVertex();
-					bb.pos(outerRadius * MathHelper.cos(currentAngle), outerRadius * MathHelper.sin(currentAngle), 0).color(color.getRed(), color.getGreen(), color.getBlue(), 0).endVertex();
+					bb.pos(innerRadius * Mth.cos(currentAngle), innerRadius * Mth.sin(currentAngle), 0).color(color.getRed(), color.getGreen(), color.getBlue(), (int) (itemDilaters[j] * 255)).endVertex();
+					bb.pos(innerRadius * Mth.cos(currentAngle + anglePerSegment), innerRadius * Mth.sin(currentAngle + anglePerSegment), 0).color(color.getRed(), color.getGreen(), color.getBlue(), (int) (itemDilaters[j] * 255)).endVertex();
+					bb.pos(outerRadius * Mth.cos(currentAngle + anglePerSegment), outerRadius * Mth.sin(currentAngle + anglePerSegment), 0).color(color.getRed(), color.getGreen(), color.getBlue(), 0).endVertex();
+					bb.pos(outerRadius * Mth.cos(currentAngle), outerRadius * Mth.sin(currentAngle), 0).color(color.getRed(), color.getGreen(), color.getBlue(), 0).endVertex();
 				}
 				tess.draw();
 
 				float centerAngle = angle + anglePerColor / 2;
-				Vec3d inner = new Vec3d(innerRadius * MathHelper.cos(centerAngle), innerRadius * MathHelper.sin(centerAngle), 0);
-				Vec3d outer = new Vec3d(outerRadius * MathHelper.cos(centerAngle), outerRadius * MathHelper.sin(centerAngle), 0);
+				Vec3 inner = new Vec3(innerRadius * Mth.cos(centerAngle), innerRadius * Mth.sin(centerAngle), 0);
+				Vec3 outer = new Vec3(outerRadius * Mth.cos(centerAngle), outerRadius * Mth.sin(centerAngle), 0);
 
-				Vec3d center = new Vec3d((inner.x + outer.x) / 2, (inner.y + outer.y) / 2, 0);
-				Vec3d normal = center.normalize();
+				Vec3 center = new Vec3((inner.x + outer.x) / 2, (inner.y + outer.y) / 2, 0);
+				Vec3 normal = center.normalize();
 
-				Vec3d pearlOffset = normal.scale(radius / 2).scale(itemDilaters[j]);
+				Vec3 pearlOffset = normal.scale(radius / 2).scale(itemDilaters[j]);
 				//	GlStateManager.translate(pearlOffset.x, pearlOffset.y, 0);
 
-				RenderUtils.renderItemStackWithOpacity(pearl, itemDilaters[j], () -> GlStateManager.translate(pearlOffset.x - 8, pearlOffset.y - 8, 0));
+				GlStateManager.enableTexture2D();
+				GlStateManager.scale(2, 2, 2);
+				GlStateManager.translate(pearlOffset.x - 8, pearlOffset.y - 8, 0);
+				GlStateManager.color(1f, 1f, 1f, itemDilaters[j]);
+				Text.item(pearl.copyWithCount(1), 0, 0);
 				GlStateManager.translate(-pearlOffset.x + 8, -pearlOffset.y + 8, 0);
 
 				GlStateManager.translate(0, 0, 20);
@@ -432,10 +432,10 @@ public class GuiPearlSwap extends GuiBase {
 				float size = 10;
 				for (int i = 0; i < rings.size(); i++) {
 					float currentAngle = startAngle + (i + 1) * anglePerRing;
-					double x = MathHelper.cos(currentAngle);
-					double y = MathHelper.sin(currentAngle);
-					Vec3d chainNormal = new Vec3d(x, y, 0).normalize();
-					Vec3d chainOffset = chainNormal.scale((radius / 2.0) * itemDilaters[j]).add(chainNormal.scale(size).scale(itemDilaters[j]));
+					double x = Mth.cos(currentAngle);
+					double y = Mth.sin(currentAngle);
+					Vec3 chainNormal = new Vec3(x, y, 0).normalize();
+					Vec3 chainOffset = chainNormal.scale((radius / 2.0) * itemDilaters[j]).add(chainNormal.scale(size).scale(itemDilaters[j]));
 
 					List<SpellRing> allSpellRings = SpellUtils.getAllSpellRings(rings.get(i));
 					for (int k = 0; k < allSpellRings.size(); k++) {
@@ -444,7 +444,7 @@ public class GuiPearlSwap extends GuiBase {
 						if (module == null) continue;
 						Sprite moduleSprite = new Sprite(module.getIconLocation());
 
-						Vec3d moduleVec = chainOffset.add(chainNormal.scale(size * 1.5).scale(k).scale(itemDilaters[j]));
+						Vec3 moduleVec = chainOffset.add(chainNormal.scale(size * 1.5).scale(k).scale(itemDilaters[j]));
 
 						spritePlate.bind();
 						spritePlate.draw(0, (float) moduleVec.x - (size / 2f), (float) moduleVec.y - (size / 2f), size, size);
@@ -456,7 +456,7 @@ public class GuiPearlSwap extends GuiBase {
 							SpellRing linksTo = allSpellRings.get(k + 1);
 							ModuleInstance linksToModule = linksTo.getModule();
 							if (linksToModule == null) continue;
-							Vec3d linksToVec = chainOffset.add(chainNormal.scale(size * 1.5).scale(k + 1).scale(itemDilaters[j]));
+							Vec3 linksToVec = chainOffset.add(chainNormal.scale(size * 1.5).scale(k + 1).scale(itemDilaters[j]));
 
 							TableModule.drawWire(
 									new Vec2d(moduleVec.x, moduleVec.y),
@@ -467,12 +467,9 @@ public class GuiPearlSwap extends GuiBase {
 					}
 				}
 
-				GlStateManager.alphaFunc(thing1, thing2);
-
 				GlStateManager.translate(-getGuiWidth() / 2.0, -getGuiHeight() / 2.0, 0);
 				GlStateManager.popMatrix();
 
-				angle += anglePerColor;
 			}
 		}
 
@@ -500,14 +497,11 @@ public class GuiPearlSwap extends GuiBase {
 
 	private void renderCenteralCircle(Tessellator tess, BufferBuilder bb, double radius) {
 		GlStateManager.pushMatrix();
-		int thing1 = GL11.glGetInteger(GL11.GL_ALPHA_TEST_FUNC);
-		float thing2 = GL11.glGetFloat(GL11.GL_ALPHA_TEST_REF);
 
 		GlStateManager.enableBlend();
 
 		GlStateManager.disableTexture2D();
 		GlStateManager.disableCull();
-		GlStateManager.alphaFunc(GL11.GL_ALWAYS, 1);
 		GlStateManager.translate(getGuiWidth() / 2.0, getGuiHeight() / 2.0, 0);
 		GlStateManager.glLineWidth(2);
 
@@ -516,20 +510,20 @@ public class GuiPearlSwap extends GuiBase {
 		double y;
 
 		Color transitioningColor = new Color(Color.HSBtoRGB(color, 0.25f, 1f));
-		Color color = new Color(transitioningColor.getRed() / 255f, transitioningColor.getGreen() / 255f, transitioningColor.getBlue() / 255f, MathHelper.clamp(1f - (float) (heartBeatRadius / radius), 0f, 1f));
+		Color color = new Color(transitioningColor.getRed() / 255f, transitioningColor.getGreen() / 255f, transitioningColor.getBlue() / 255f, Mth.clamp(1f - (float) (heartBeatRadius / radius), 0f, 1f));
 
 		bb.begin(GL11.GL_TRIANGLE_FAN, DefaultVertexFormats.POSITION_COLOR);
 		bb.pos(0.0, 0.0, 0.0).color(color.getRed(), color.getGreen(), color.getBlue(), 0).endVertex();
 		for (int i = 0; i < vertexCount; i++) {
 			double angle = i * 2.0 * PI / vertexCount;
 
-			x = MathHelper.cos((float) angle) * heartBeatRadius;
-			y = MathHelper.sin((float) angle) * heartBeatRadius;
+			x = Mth.cos((float) angle) * heartBeatRadius;
+			y = Mth.sin((float) angle) * heartBeatRadius;
 
 			bb.pos(y, x, 0.0).color(color.getRed(), color.getGreen(), color.getBlue(), color.getAlpha()).endVertex();
 		}
-		x = MathHelper.cos((float) (2.0 * PI)) * heartBeatRadius;
-		y = MathHelper.sin((float) (2.0 * PI)) * heartBeatRadius;
+		x = Mth.cos((float) (2.0 * PI)) * heartBeatRadius;
+		y = Mth.sin((float) (2.0 * PI)) * heartBeatRadius;
 		bb.pos(y, x, 0.0).color(color.getRed(), color.getGreen(), color.getBlue(), color.getAlpha()).endVertex();
 
 		tess.draw();
@@ -545,13 +539,13 @@ public class GuiPearlSwap extends GuiBase {
 		for (int i = 0; i < vertexCount; i++) {
 			double angle = i * 2.0 * PI / vertexCount;
 
-			x = MathHelper.cos((float) angle) * radius;
-			y = MathHelper.sin((float) angle) * radius;
+			x = Mth.cos((float) angle) * radius;
+			y = Mth.sin((float) angle) * radius;
 
 			bb.pos(y, x, 0.0).color(color.getRed(), color.getGreen(), color.getBlue(), color.getAlpha()).endVertex();
 		}
-		x = MathHelper.cos((float) (2.0 * PI)) * radius;
-		y = MathHelper.sin((float) (2.0 * PI)) * radius;
+		x = Mth.cos((float) (2.0 * PI)) * radius;
+		y = Mth.sin((float) (2.0 * PI)) * radius;
 		bb.pos(y, x, 0.0).color(color.getRed(), color.getGreen(), color.getBlue(), color.getAlpha()).endVertex();
 
 		tess.draw();
@@ -563,18 +557,16 @@ public class GuiPearlSwap extends GuiBase {
 		for (int i = 0; i < vertexCount; i++) {
 			double angle = i * 2.0 * PI / vertexCount;
 
-			x = MathHelper.cos((float) angle) * radius;
-			y = MathHelper.sin((float) angle) * radius;
+			x = Mth.cos((float) angle) * radius;
+			y = Mth.sin((float) angle) * radius;
 
 			bb.pos(y, x, 0.0).color(color.getRed(), color.getGreen(), color.getBlue(), 255).endVertex();
 		}
-		x = MathHelper.cos((float) (2.0 * PI)) * radius;
-		y = MathHelper.sin((float) (2.0 * PI)) * radius;
+		x = Mth.cos((float) (2.0 * PI)) * radius;
+		y = Mth.sin((float) (2.0 * PI)) * radius;
 		bb.pos(y, x, 0.0).color(color.getRed(), color.getGreen(), color.getBlue(), 255).endVertex();
 
 		tess.draw();
-
-		GlStateManager.alphaFunc(thing1, thing2);
 		GlStateManager.translate(-getGuiWidth() / 2.0, -getGuiHeight() / 2.0, 0);
 		GlStateManager.popMatrix();
 
@@ -582,7 +574,7 @@ public class GuiPearlSwap extends GuiBase {
 	}
 
 	private int getTextY(int lineCount, int lineIndex) {
-		int fontH = Minecraft.getMinecraft().fontRenderer.FONT_HEIGHT;
+		int fontH = Minecraft.getInstance().font.lineHeight;
 		return (int) (-fontH * (lineCount / 2.0) + lineIndex * fontH);
 	}
 
@@ -590,7 +582,7 @@ public class GuiPearlSwap extends GuiBase {
 		if (string == null) return;
 		if (string.isEmpty()) return;
 
-		List<String> lines = fontRenderer.listFormattedStringToWidth(string, 120);
+		List<FormattedCharSequence> lines = font.split(FormattedText.of(string), 120);
 		if (lines.isEmpty()) return;
 
 
@@ -600,41 +592,41 @@ public class GuiPearlSwap extends GuiBase {
 		GlStateManager.translate(getGuiWidth() / 2.0, getGuiHeight() / 2.0, 0);
 
 		for (int i = 0; i < lines.size(); i++) {
-			String text = lines.get(i);
-			Minecraft.getMinecraft().fontRenderer.drawString(
+			FormattedCharSequence text = lines.get(i);
+			Text.draw(
 					text,
-					(int) (-Minecraft.getMinecraft().fontRenderer.getStringWidth(text) / 2.0),
+					(int) (-Minecraft.getInstance().font.width(text) / 2.0),
 					getTextY(lines.size(), i),
-					0x000000);
+					0xFF000000, false);
 		}
 
-		float rot1 = MathHelper.sin(ClientTickHandler.getTicks() / 50f) * 5;
-		GlStateManager.rotate(rot1, 0, 0, 1f * ClientTickHandler.getPartialTicks());
+		float rot1 = Mth.sin(ClientTickHandler.getTicks() / 50f) * 5;
+		GlStateManager.rotate(rot1, 0, 0, 1);
 
 		for (int i = 0; i < lines.size(); i++) {
-			String text = lines.get(i);
-			Minecraft.getMinecraft().fontRenderer.drawString(
+			FormattedCharSequence text = lines.get(i);
+			Text.draw(
 					text,
-					(int) (-Minecraft.getMinecraft().fontRenderer.getStringWidth(text) / 2.0),
+					(int) (-Minecraft.getInstance().font.width(text) / 2.0),
 					getTextY(lines.size(), i),
-					0x2b000000);
+					0x2b000000, false);
 		}
 
-		GlStateManager.rotate(-rot1, 0, 0, 1f * ClientTickHandler.getPartialTicks());
+		GlStateManager.rotate(-rot1, 0, 0, 1);
 
-		float rot2 = MathHelper.sin(ClientTickHandler.getTicks() / 20f) * 6;
-		GlStateManager.rotate(rot2, 0, 0, 1f * ClientTickHandler.getPartialTicks());
+		float rot2 = Mth.sin(ClientTickHandler.getTicks() / 20f) * 6;
+		GlStateManager.rotate(rot2, 0, 0, 1);
 
 		for (int i = 0; i < lines.size(); i++) {
-			String text = lines.get(i);
-			Minecraft.getMinecraft().fontRenderer.drawString(
+			FormattedCharSequence text = lines.get(i);
+			Text.draw(
 					text,
-					(int) (-Minecraft.getMinecraft().fontRenderer.getStringWidth(text) / 2.0),
+					(int) (-Minecraft.getInstance().font.width(text) / 2.0),
 					getTextY(lines.size(), i),
-					0x21000000);
+					0x21000000, false);
 		}
 
-		GlStateManager.rotate(-rot2, 0, 0, 1f * ClientTickHandler.getPartialTicks());
+		GlStateManager.rotate(-rot2, 0, 0, 1);
 		GlStateManager.translate(-getGuiWidth() / 2.0, -getGuiHeight() / 2.0, 0);
 
 		GlStateManager.popMatrix();

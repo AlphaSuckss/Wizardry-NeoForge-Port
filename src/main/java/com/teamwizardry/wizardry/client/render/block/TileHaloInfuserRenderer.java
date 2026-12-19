@@ -1,13 +1,12 @@
 package com.teamwizardry.wizardry.client.render.block;
 
-import com.teamwizardry.librarianlib.features.tesr.TileRenderHandler;
+import com.teamwizardry.wizardry.lib.features.tesr.TileRenderHandler;
 import com.teamwizardry.wizardry.common.tile.TileHaloInfuser;
 
-import javax.annotation.Nonnull;
 
 public class TileHaloInfuserRenderer extends TileRenderHandler<TileHaloInfuser> {
 
-	public TileHaloInfuserRenderer(@Nonnull TileHaloInfuser tile) {
+	public TileHaloInfuserRenderer(TileHaloInfuser tile) {
 		super(tile);
 	}
 

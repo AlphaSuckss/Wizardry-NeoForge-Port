@@ -1,87 +1,86 @@
 package com.teamwizardry.wizardry.common.item.pearlbelt;
 
-import baubles.api.BaubleType;
-import com.teamwizardry.librarianlib.features.base.item.ItemModBauble;
-import com.teamwizardry.wizardry.Wizardry;
+import com.google.common.collect.MapMaker;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import com.teamwizardry.wizardry.api.ConfigValues;
 import com.teamwizardry.wizardry.api.capability.item.ProxiedItemStackHandler;
-import kotlin.jvm.functions.Function2;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.EnumRarity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.EnumActionResult;
-import net.minecraft.util.EnumHand;
-import net.minecraft.world.World;
-import net.minecraftforge.common.capabilities.ICapabilityProvider;
-import net.minecraftforge.fml.common.Optional;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import net.minecraftforge.items.IItemHandler;
-import org.jetbrains.annotations.NotNull;
+import com.teamwizardry.wizardry.api.item.INacreProduct;
+import com.teamwizardry.wizardry.api.item.pearlswapping.IPearlStorageHolder;
+import com.teamwizardry.wizardry.client.gui.GuiHandler;
+import com.teamwizardry.wizardry.lib.features.base.item.ItemMod;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.property.Properties;
+import net.neoforged.neoforge.items.IItemHandler;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
+import java.util.function.BiFunction;
 
-@Optional.Interface(iface = "baubles.api.IBauble", modid = "baubles")
-public class ItemPearlBelt extends ItemModBauble implements IPearlBelt {
-
+/** Holds spell pearls to swap into a staff. Works from anywhere in the inventory. */
+public class ItemPearlBelt extends ItemMod implements IPearlStorageHolder, INacreProduct.INacreDecayProduct {
 	public ItemPearlBelt() {
-		super("pearl_belt");
-		setMaxStackSize(1);
-
-		addBeltColorProperty(this);
+		super("pearl_belt", new Properties().stacksTo(1).rarity(Rarity.UNCOMMON));
 	}
 
-	@NotNull
 	@Override
-	public ActionResult<ItemStack> onItemRightClick(@NotNull World world, @NotNull EntityPlayer player, @NotNull EnumHand hand) {
-
-		player.openGui(Wizardry.instance, 1, world, (int) player.posX, (int) player.posY, (int) player.posZ);
-		return new ActionResult<>(EnumActionResult.PASS, player.getHeldItem(hand));
+	public InteractionResultHolder<ItemStack> onItemRightClick(Level world, Player player, InteractionHand hand) {
+		if (world.isClientSide && hand == InteractionHand.MAIN_HAND) GuiHandler.openPearlSwap();
+		return InteractionResultHolder.consume(player.getItemInHand(hand));
 	}
 
-	@Nonnull
-	@Override
-	@Optional.Method(modid = "baubles")
-	public BaubleType getBaubleType(@NotNull ItemStack stack) {
-		return BaubleType.BELT;
-	}
-
-	@Nullable
 	@Override
 	public IItemHandler getPearls(ItemStack stack) {
-		return getBeltPearls(stack);
+		return new ProxiedItemStackHandler(stack, ConfigValues.pearlBeltInvSize) {
+			@Override
+			public int getSlotLimit(int slot) {
+				return 1;
+			}
+		};
 	}
 
-	@Nullable
+	/** The picture shows up to six pearls. */
+	public float getShownPearls(ItemStack stack) {
+		int count = 0;
+		for (ItemStack pearl : lookAtPearls(stack)) if (!pearl.isEmpty()) count++;
+		return Math.min(6, count);
+	}
+
 	@Override
-	@SideOnly(Side.CLIENT)
-	public Function2<ItemStack, Integer, Integer> getItemColorFunction() {
-		return getBeltColorFunction();
+	public int getPearlCount(ItemStack belt) {
+		int count = 0;
+		for (ItemStack pearl : lookAtPearls(belt)) if (!pearl.isEmpty()) count++;
+		return count;
 	}
 
-	@Nullable
+	/** For drawing belts. Their data is never changed, only replaced, so it is read once. The keys are compared by identity. */
+	private static final Map<CustomData, List<ItemStack>> PEARLS = new MapMaker().weakKeys().makeMap();
+
+	private List<ItemStack> lookAtPearls(ItemStack belt) {
+		CustomData data = belt.get(DataComponents.CUSTOM_DATA);
+		if (data == null) return List.of();
+		return PEARLS.computeIfAbsent(data, key -> {
+			IItemHandler pearls = getPearls(belt);
+			List<ItemStack> list = new ArrayList<>();
+			for (int i = 0; i < pearls.getSlots(); i++) list.add(pearls.getStackInSlot(i));
+			return list;
+		});
+	}
+
 	@Override
-	public ICapabilityProvider initCapabilities(ItemStack stack, @Nullable NBTTagCompound nbt) {
-		return new BeltItemHandler(stack);
-	}
-
-	public static class BeltItemHandler extends ProxiedItemStackHandler {
-		public BeltItemHandler(ItemStack stack) {
-			super(stack, ConfigValues.pearlBeltInvSize);
-		}
-
-		@Override
-		protected int getStackLimit(int slot, @Nonnull ItemStack stack) {
-			return ConfigValues.pearlBeltInvSize;
-		}
-	}
-
-	@NotNull
-	@Override
-	public EnumRarity getRarity(ItemStack stack) {
-		return EnumRarity.UNCOMMON;
+	public BiFunction<ItemStack, Integer, Integer> getItemColorFunction() {
+		BiFunction<ItemStack, Integer, Integer> pearlColor = INacreDecayProduct.super.getItemColorFunction();
+		return (belt, tintIndex) -> {
+			if (tintIndex <= 0 || tintIndex > ConfigValues.pearlBeltInvSize) return 0xFFFFFF;
+			List<ItemStack> pearls = lookAtPearls(belt);
+			ItemStack pearl = tintIndex <= pearls.size() ? pearls.get(tintIndex - 1) : ItemStack.EMPTY;
+			return pearl.isEmpty() ? 0xFFFFFF : pearlColor.apply(pearl, 0);
+		};
 	}
 }

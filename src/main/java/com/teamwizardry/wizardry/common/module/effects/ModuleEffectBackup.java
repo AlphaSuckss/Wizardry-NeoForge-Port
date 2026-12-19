@@ -1,11 +1,11 @@
 package com.teamwizardry.wizardry.common.module.effects;
 
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
-import com.teamwizardry.librarianlib.features.math.interpolate.StaticInterp;
-import com.teamwizardry.librarianlib.features.math.interpolate.numeric.InterpFloatInOut;
-import com.teamwizardry.librarianlib.features.particle.ParticleBuilder;
-import com.teamwizardry.librarianlib.features.particle.ParticleSpawner;
-import com.teamwizardry.librarianlib.features.particle.functions.InterpColorHSV;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.StaticInterp;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.numeric.InterpFloatInOut;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleBuilder;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleSpawner;
+import com.teamwizardry.wizardry.lib.features.particle.functions.InterpColorHSV;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.ConfigValues;
 import com.teamwizardry.wizardry.api.NBTConstants;
@@ -23,26 +23,24 @@ import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceEffect;
 import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.api.util.interp.InterpScale;
 import com.teamwizardry.wizardry.common.entity.EntityBackupZombie;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
 
 import java.util.HashMap;
 import java.util.Queue;
@@ -54,7 +52,6 @@ import static com.teamwizardry.wizardry.api.spell.SpellData.DefaultKeys.FACE_HIT
  * Created by Demoniaque.
  */
 @RegisterModule(ID="effect_backup")
-@Mod.EventBusSubscriber
 public class ModuleEffectBackup implements IModuleEffect {
 	@Override
 	public String[] compatibleModifiers() {
@@ -62,57 +59,41 @@ public class ModuleEffectBackup implements IModuleEffect {
 	}
 
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		if(world.isRemote) return true;
+	public boolean run(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
+		if(world.isClientSide) return true;
 
-		Vec3d targetPos = spell.getTarget(world);
-		EnumFacing facing = spell.getData(FACE_HIT);
+		Vec3 targetPos = spell.getTarget(world);
+		Direction facing = spell.getData(FACE_HIT);
 		Entity caster = spell.getCaster(world);
 
 		double duration = spellRing.getAttributeValue(world, AttributeRegistry.DURATION, spell) * 20;
 
-		if (!spellRing.taxCaster(world, spell, true)) return false;
-
 		if (targetPos == null) return true;
-		if (!(caster instanceof EntityLivingBase)) return true;
-		if (facing != null && !world.isAirBlock(new BlockPos(targetPos))) {
-			targetPos = new Vec3d(new BlockPos(targetPos).offset(facing)).add(0.5, 0.5, 0.5);
+		if (!(caster instanceof LivingEntity)) return true;
+		if (facing != null && !world.isEmptyBlock(BlockPos.containing(targetPos))) {
+			targetPos = Vec3.atLowerCornerOf(BlockPos.containing(targetPos).relative(facing)).add(0.5, 0.5, 0.5);
 		}
 
-		UUID player = caster.getUniqueID();
+		UUID player = caster.getUUID();
 
 		WizardryWorld world1 = WizardryWorldCapability.get(world);
 
 		if(world1 == null) return true;
 
 		if(world1.getBackupCount(player) < ConfigValues.maxZombies) {
-			EntityBackupZombie zombie = new EntityBackupZombie(world, (EntityLivingBase) caster, (int) duration);
-			zombie.setPosition(targetPos.x, targetPos.y, targetPos.z);
-			zombie.forceSpawn = true;
-			world.spawnEntity(zombie);
-			world1.incBackupCount(player);
+			if (!spellRing.taxCaster(world, spell, true)) return false;
+			EntityBackupZombie zombie = new EntityBackupZombie(world, (LivingEntity) caster, (int) duration);
+			zombie.setPos(targetPos.x, targetPos.y, targetPos.z);
+			if (world.addFreshEntity(zombie)) world1.incBackupCount(player);
 		}
 
 		return true;
 	}
 
-	@SubscribeEvent
-	public static void onZombieDeath(LivingDeathEvent e) {
-		if(e.getEntity() instanceof EntityBackupZombie) {
-			if(((EntityBackupZombie)e.getEntity()).getOwner() != null) {
-				WizardryWorld world = WizardryWorldCapability.get(e.getEntity().world);
-
-				if(world != null) {
-					world.decBackupCount(((EntityBackupZombie)e.getEntity()).getOwner());
-				}
-			}
-		}
-	}
-
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Vec3d position = spell.getTarget(world);
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
+		Vec3 position = spell.getTarget(world);
 
 		if (position == null) return;
 
@@ -121,19 +102,19 @@ public class ModuleEffectBackup implements IModuleEffect {
 		glitter.setColorFunction(new InterpColorHSV(instance.getPrimaryColor(), instance.getSecondaryColor()));
 		glitter.enableMotionCalculation();
 		glitter.setScaleFunction(new InterpScale(1, 0));
-		glitter.setAcceleration(new Vec3d(0, -0.05, 0));
+		glitter.setAcceleration(new Vec3(0, -0.05, 0));
 		glitter.setCollision(true);
 		glitter.setCanBounce(true);
 		ParticleSpawner.spawn(glitter, world, new StaticInterp<>(position), RandUtil.nextInt(20, 30), 0, (aFloat, particleBuilder) -> {
 			if (RandUtil.nextInt(5) == 0) {
-				glitter.setRenderNormalLayer(new ResourceLocation(Wizardry.MODID, NBTConstants.MISC.SPARKLE_BLURRED));
+				glitter.setRenderNormalLayer(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
 			} else {
-				glitter.setRender(new ResourceLocation(Wizardry.MODID, NBTConstants.MISC.SPARKLE_BLURRED));
+				glitter.setRender(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
 			}
 
 			glitter.setScale(RandUtil.nextFloat());
 			glitter.setLifetime(RandUtil.nextInt(50, 100));
-			glitter.addMotion(new Vec3d(RandUtil.nextDouble(-0.05, 0.05), RandUtil.nextDouble(0.01, 0.05), RandUtil.nextDouble(-0.05, 0.05)));
+			glitter.addMotion(new Vec3(RandUtil.nextDouble(-0.05, 0.05), RandUtil.nextDouble(0.01, 0.05), RandUtil.nextDouble(-0.05, 0.05)));
 		});
 
 	}

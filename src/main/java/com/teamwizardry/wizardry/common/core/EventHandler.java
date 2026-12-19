@@ -1,163 +1,173 @@
-
 package com.teamwizardry.wizardry.common.core;
 
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import com.teamwizardry.wizardry.init.ModEntities;
+import net.minecraft.nbt.CompoundTag;
+import java.util.List;
+import java.util.ArrayList;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.ConfigValues;
-import com.teamwizardry.wizardry.api.NBTConstants.MISC;
-import com.teamwizardry.wizardry.api.block.FluidTracker;
 import com.teamwizardry.wizardry.api.util.PosUtils;
 import com.teamwizardry.wizardry.api.util.TeleportUtil;
 import com.teamwizardry.wizardry.crafting.burnable.EntityBurnableItem;
+import com.teamwizardry.wizardry.crafting.burnable.FireRecipes;
+import com.teamwizardry.wizardry.crafting.mana.ManaRecipes;
+import com.teamwizardry.wizardry.init.ModDimensions;
 import com.teamwizardry.wizardry.init.ModItems;
 import com.teamwizardry.wizardry.init.ModPotions;
-import net.minecraft.client.Minecraft;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Blocks;
-import net.minecraft.item.ItemStack;
-import net.minecraft.potion.PotionEffect;
-import net.minecraft.util.DamageSource;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraftforge.client.event.TextureStitchEvent;
-import net.minecraftforge.event.entity.EntityJoinWorldEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.player.PlayerFlyableFallEvent;
-import net.minecraftforge.fml.common.eventhandler.EventPriority;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerFlyableFallEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
-public class EventHandler {
+@EventBusSubscriber(modid = Wizardry.MODID)
+public final class EventHandler {
+	/** Saved in players who fell between the worlds, with the time. Their next fall does not hurt. */
+	private static final String FALL_RESETTER = "wizardry.fell_between_worlds";
+	private static final List<ItemEntity> BURNABLES = new ArrayList<>();
+	/** Players who were fast enough to fall through the bedrock. */
+	private static final Set<UUID> FAST_FALLERS = new HashSet<>();
 
-	public static final HashSet<UUID> fallResetter = new HashSet<>();
+	private EventHandler() {
+	}
 
-	@SideOnly(Side.CLIENT)
+	public static void sendToUnderworld(Entity entity) {
+		if (entity instanceof Player player) protectFall(player);
+		TeleportUtil.teleportToDimension(entity, ModDimensions.UNDERWORLD, 0, 300, 0);
+	}
+
+	private static void protectFall(Player player) {
+		player.getPersistentData().putLong(FALL_RESETTER, player.level().getGameTime());
+	}
+
+	private static boolean isFallProtected(Player player) {
+		return player.getPersistentData().contains(FALL_RESETTER);
+	}
+
 	@SubscribeEvent
-	public void onTextureStitchEvent(TextureStitchEvent event) {
-		if (event.getMap() == Minecraft.getMinecraft().getTextureMapBlocks()) {
-			event.getMap().registerSprite(new ResourceLocation(Wizardry.MODID, MISC.SMOKE));
-			event.getMap().registerSprite(new ResourceLocation(Wizardry.MODID, MISC.SPARKLE_BLURRED));
-			event.getMap().registerSprite(new ResourceLocation(Wizardry.MODID, MISC.DIAMOND));
+	public static void addReloadListeners(AddReloadListenerEvent event) {
+		event.addListener(new ManaRecipes());
+		event.addListener(new FireRecipes());
+	}
+
+	@SubscribeEvent
+	public static void redstoneHandler(EntityJoinLevelEvent event) {
+		if (event.getLevel().isClientSide || event.getEntity().getType() != EntityType.ITEM || !(event.getEntity() instanceof ItemEntity item)) return;
+		if (EntityBurnableItem.isBurnable(item.getItem())) BURNABLES.add(item);
+	}
+
+	/** Whoever dropped an item may still change it, so this waits until they are done. */
+	@SubscribeEvent
+	public static void swapBurnables(ServerTickEvent.Post event) {
+		if (BURNABLES.isEmpty()) return;
+		List<ItemEntity> items = List.copyOf(BURNABLES);
+		BURNABLES.clear();
+		for (ItemEntity item : items) {
+			CompoundTag tag = item.saveWithoutId(new CompoundTag());
+			// The give command drops items that nobody can pick up.
+			if (item.isRemoved() || tag.getShort("PickupDelay") == Short.MAX_VALUE || !EntityBurnableItem.isBurnable(item.getItem())) continue;
+			tag.remove("UUID");
+			EntityBurnableItem newItem = new EntityBurnableItem(ModEntities.BURNABLE_ITEM, item.level());
+			newItem.load(tag);
+			item.discard();
+			item.level().addFreshEntity(newItem);
 		}
 	}
 
 	@SubscribeEvent
-	public void redstoneHandler(EntityJoinWorldEvent event) {
-		if (event.getWorld().isRemote) {
-			return;
-		}
-
-		if (event.getEntity() instanceof EntityItem && !(event.getEntity() instanceof EntityBurnableItem)) {
-			EntityItem item = (EntityItem) event.getEntity();
-			if (EntityBurnableItem.isBurnable(item.getItem())) {
-				EntityBurnableItem newItem = new EntityBurnableItem(event.getWorld(), item.posX, item.posY, item.posZ, item.getItem());
-				newItem.motionX = item.motionX;
-				newItem.motionY = item.motionY;
-				newItem.motionZ = item.motionZ;
-				newItem.setPickupDelay(40);
-				item.setDead();
-				event.getWorld().spawnEntity(newItem);
-			}
-		}
-	}
-
-	//Added hashmap to work in servers
-	HashMap<Integer, Boolean> passmap = new HashMap<>();
-
-	@SubscribeEvent
-	public void tickEvent(TickEvent.WorldTickEvent event) {
-		if (event.phase == TickEvent.Phase.END && event.side == Side.SERVER) {
-			FluidTracker.INSTANCE.tick(event.world);
-		}
+	public static void onStop(ServerStoppedEvent event) {
+		BURNABLES.clear();
 	}
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
-	public void playerTick(TickEvent.PlayerTickEvent event) {
-		//Leaving the underowrld
-		if (event.player.getEntityWorld().provider.getDimension() == Wizardry.underWorld.getId()) {
-			if (event.player.posY < 0) {
-				//Gets the players spwanpoint and sets the location to teleport to around that
-				event.player.isDead = false;
-				BlockPos spawn = event.player.isSpawnForced(0) ? event.player.getBedLocation(0) : event.player.world.getSpawnPoint().add(event.player.world.rand.nextGaussian() * 16, 0, event.player.world.rand.nextGaussian() * 16);
-				BlockPos teleportTo = spawn.add(0, 300 - spawn.getY(), 0);
-				//stops fall damage
-				fallResetter.add(event.player.getUniqueID());
-				TeleportUtil.teleportToDimension(event.player, 0, teleportTo.getX(), teleportTo.getY(), teleportTo.getZ());
-			}
+	public static void playerTick(PlayerTickEvent.Post event) {
+		if (!(event.getEntity() instanceof ServerPlayer player)) return;
+		if (player.level().dimension() == ModDimensions.UNDERWORLD && player.getY() < 0) {
+			leaveUnderworld(player);
+			return;
 		}
-		//adds pass to check if player on bedrock after reached velocity
-		if (event.player.getEntityWorld().provider.getDimension() == 0 && ConfigValues.underworldFallSpeed <= 0) {
-			if (event.player.motionY < ConfigValues.underworldFallSpeed || passmap.get(event.player.getEntityId()) != null) {
-				passmap.put(event.player.getEntityId(), true);
-				BlockPos location = event.player.getPosition();
-				BlockPos bedrock = PosUtils.checkNeighborBlocksThoroughly(event.player.getEntityWorld(), location, Blocks.BEDROCK);
-				if (bedrock != null) {
-					event.player.isDead = false;
-					fallResetter.add(event.player.getUniqueID());
-					TeleportUtil.teleportToDimension(event.player, Wizardry.underWorld.getId(), 0, 300, 0);
-					passmap.remove(event.player.getEntityId());
-				} else if (event.player.motionY > ConfigValues.underworldFallSpeed) {//resets pass if stopped falling or slowed down alot
-					passmap.remove(event.player.getEntityId());
-				}
+		if (player.level().dimension() == Level.OVERWORLD && ConfigValues.underworldFallSpeed <= 0) fallThroughBedrock(player);
+
+		// Clouds and water end a fall without any damage. Players can be on the ground a tick before they are hurt, so this waits until the fall is over.
+		if (isFallProtected(player) && player.fallDistance <= 0 && (player.onGround() || player.isInWater()) && Math.abs(player.level().getGameTime() - player.getPersistentData().getLong(FALL_RESETTER)) > 40) player.getPersistentData().remove(FALL_RESETTER);
+		// Players hang in the air while the chunks load after crossing between the worlds, and these effects make them drift.
+		if (isFallProtected(player) || player.hasEffect(ModPotions.LOW_GRAVITY) || player.hasEffect(ModPotions.TIME_SLOW) || player.hasEffect(ModPotions.BOUNCING)) PosUtils.allowFloating(player);
+
+		for (ItemStack stack : player.getInventory().items) {
+			if (!stack.is(ModItems.LEVITATION_ORB)) continue;
+			if (stack.getDamageValue() + 1 > stack.getMaxDamage()) {
+				stack.shrink(1);
+				continue;
 			}
+			if (player.level().getGameTime() % 10 == 0) stack.setDamageValue(stack.getDamageValue() + 1);
+			MobEffectInstance effect = player.getEffect(ModPotions.LOW_GRAVITY);
+			if (effect == null || effect.endsWithin(5)) player.addEffect(new MobEffectInstance(ModPotions.LOW_GRAVITY, 20, 3, false, false));
+			break;
 		}
+	}
 
-		if (!event.player.world.isRemote) {
-			for (ItemStack stack : event.player.inventory.mainInventory) {
-				if (stack.getItem() == ModItems.LEVITATION_ORB) {
+	private static void leaveUnderworld(ServerPlayer player) {
+		ServerLevel overworld = player.server.overworld();
+		BlockPos spawn = player.isRespawnForced() && player.getRespawnPosition() != null && player.getRespawnDimension() == Level.OVERWORLD ? player.getRespawnPosition() : overworld.getSharedSpawnPos();
+		protectFall(player);
+		TeleportUtil.teleportToDimension(player, Level.OVERWORLD, spawn.getX() + player.getRandom().nextGaussian() * 16, 300, spawn.getZ() + player.getRandom().nextGaussian() * 16);
+	}
 
-					if (stack.getItemDamage() + 1 > stack.getMaxDamage()) {
-						stack.shrink(1);
-						continue;
-					}
+	private static void fallThroughBedrock(ServerPlayer player) {
+		UUID id = player.getUUID();
+		double speed = player.getKnownMovement().y;
+		// The way down to the bedrock can take longer than servers allow.
+		if (speed < -1) PosUtils.allowFloating(player);
+		if (speed < ConfigValues.underworldFallSpeed) FAST_FALLERS.add(id);
+		if (!FAST_FALLERS.contains(id)) return;
+		if (PosUtils.checkNeighborBlocksThoroughly(player.level(), player.blockPosition(), Blocks.BEDROCK) != null) {
+			FAST_FALLERS.remove(id);
+			sendToUnderworld(player);
+		} else if (speed > ConfigValues.underworldFallSpeed) FAST_FALLERS.remove(id);
+	}
 
-					if (event.player.world.getTotalWorldTime() % 10 == 0)
-						stack.setItemDamage(stack.getItemDamage() + 1);
-
-					if (!event.player.isPotionActive(ModPotions.LOW_GRAVITY)) {
-						event.player.addPotionEffect(new PotionEffect(ModPotions.LOW_GRAVITY, 3, 3, false, false));
-					}
-					break;
-				}
-			}
+	@SubscribeEvent
+	public static void onDamage(LivingIncomingDamageEvent event) {
+		if (!(event.getEntity() instanceof Player player) || !isFallProtected(player)) return;
+		if (player.getY() < player.level().getMinBuildHeight() || player.getY() > player.level().getMaxBuildHeight()) event.setCanceled(true);
+		else if (event.getSource().is(DamageTypeTags.IS_FALL)) {
+			player.getPersistentData().remove(FALL_RESETTER);
+			event.setCanceled(true);
 		}
 	}
 
 	@SubscribeEvent
-	public void underworldTeleport(LivingHurtEvent event) {
-		if (!(event.getEntity() instanceof EntityPlayer)) return;
-		if (fallResetter.contains(event.getEntity().getUniqueID())) {
-			if (event.getEntity().posY < 0 || event.getEntity().posY > event.getEntity().world.getHeight()) {
-				event.setCanceled(true);
-				return;
-			}
-			if (event.getSource() == DamageSource.FALL) {
-				fallResetter.remove(event.getEntity().getUniqueID());
-				event.setCanceled(true);
-			}
-		}
+	public static void onFlyFall(PlayerFlyableFallEvent event) {
+		if (!(event.getEntity() instanceof ServerPlayer player) || player.level().dimension() != Level.OVERWORLD || player.getY() > player.level().getMinBuildHeight()) return;
+		if (PosUtils.checkNeighborBlocksThoroughly(player.level(), player.blockPosition(), Blocks.BEDROCK) == null) return;
+		sendToUnderworld(player);
+		player.addEffect(new MobEffectInstance(ModPotions.NULLIFY_GRAVITY, 100, 0, true, false));
 	}
 
 	@SubscribeEvent
-	public void onFlyFall(PlayerFlyableFallEvent event) {
-		if (event.getEntityPlayer().getEntityWorld().provider.getDimension() == 0) {
-			if (event.getEntityPlayer().posY <= 0) {
-				BlockPos location = event.getEntityPlayer().getPosition();
-				BlockPos bedrock = PosUtils.checkNeighborBlocksThoroughly(event.getEntity().getEntityWorld(), location, Blocks.BEDROCK);
-				if (bedrock != null) {
-					if (event.getEntity().getEntityWorld().getBlockState(bedrock).getBlock() == Blocks.BEDROCK) {
-						TeleportUtil.teleportToDimension(event.getEntityPlayer(), Wizardry.underWorld.getId(), 0, 300, 0);
-						((EntityPlayer) event.getEntity()).addPotionEffect(new PotionEffect(ModPotions.NULLIFY_GRAVITY, 100, 0, true, false));
-						fallResetter.add(event.getEntity().getUniqueID());
-					}
-				}
-			}
-		}
+	public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+		FAST_FALLERS.remove(event.getEntity().getUUID());
 	}
 }

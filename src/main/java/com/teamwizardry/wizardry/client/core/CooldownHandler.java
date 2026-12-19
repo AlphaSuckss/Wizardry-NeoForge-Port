@@ -1,46 +1,42 @@
 package com.teamwizardry.wizardry.client.core;
 
-import com.teamwizardry.librarianlib.features.methodhandles.MethodHandleHelper;
 import com.teamwizardry.wizardry.Wizardry;
-import kotlin.Unit;
-import kotlin.jvm.functions.Function2;
 import net.minecraft.client.Minecraft;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.util.EnumHand;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
-import net.minecraftforge.fml.relauncher.Side;
+import net.minecraft.client.renderer.ItemInHandRenderer;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 
-@Mod.EventBusSubscriber(modid = Wizardry.MODID, value = Side.CLIENT)
-public class CooldownHandler {
-
-	private static Function2<EntityLivingBase, Object, Unit> playerHandler = MethodHandleHelper.wrapperForSetter(EntityLivingBase.class, "aE", "field_184617_aD", "ticksSinceLastSwing");
-
+/** Skips the lowering and raising of the hand when a staff changes after a spell. */
+@EventBusSubscriber(modid = Wizardry.MODID, value = Dist.CLIENT)
+public final class CooldownHandler {
 	private static boolean resetMain = false, resetOff = false;
 
-	@SubscribeEvent
-	public static void clientTick(TickEvent.ClientTickEvent event) {
-		if (event.phase != TickEvent.Phase.START) return;
-		if (playerHandler == null) return;
-		if (Minecraft.getMinecraft().player == null) return;
+	private CooldownHandler() {
+	}
 
+	@SubscribeEvent
+	public static void clientTick(ClientTickEvent.Pre event) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null) return;
+		ItemInHandRenderer renderer = mc.getEntityRenderDispatcher().getItemInHandRenderer();
 		if (resetMain) {
-			playerHandler.invoke(Minecraft.getMinecraft().player, 1000);
-			Wizardry.PROXY.setItemStackHandHandler(EnumHand.MAIN_HAND, Minecraft.getMinecraft().player.getHeldItemMainhand());
+			mc.player.attackStrengthTicker = 1000;
+			renderer.mainHandItem = mc.player.getMainHandItem();
 			resetMain = false;
 		}
 		if (resetOff) {
-			Wizardry.PROXY.setItemStackHandHandler(EnumHand.OFF_HAND, Minecraft.getMinecraft().player.getHeldItemOffhand());
+			renderer.offHandItem = mc.player.getOffhandItem();
 			resetOff = false;
 		}
 	}
 
-	public static void setResetOff(boolean resetOff) {
-		CooldownHandler.resetOff = resetOff;
+	public static void setResetOff(boolean value) {
+		resetOff = value;
 	}
 
-	public static void setResetMain(boolean resetMain) {
-		CooldownHandler.resetMain = resetMain;
+	public static void setResetMain(boolean value) {
+		resetMain = value;
 	}
 }

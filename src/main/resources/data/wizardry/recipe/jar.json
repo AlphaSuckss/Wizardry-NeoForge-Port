@@ -1,0 +1,20 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		"A",
+		"B"
+	],
+	"key": {
+		"A": {
+			"tag": "minecraft:wooden_slabs"
+		},
+		"B": {
+			"tag": "c:glass_blocks"
+		}
+	},
+	"result": {
+		"id": "wizardry:jar_item",
+		"count": 1
+	}
+}

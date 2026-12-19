@@ -1,0 +1,11 @@
+{
+	"duration": 0,
+	"harp": false,
+	"input": {
+		"tag": "minecraft:wooden_stairs"
+	},
+	"output": {
+		"id": "wizardry:wisdom_wood_stairs",
+		"count": 1
+	}
+}

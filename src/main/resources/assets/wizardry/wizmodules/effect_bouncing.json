@@ -4,9 +4,20 @@
 	"item": "minecraft:slime_ball",
 	"primary_color": "48ff00",
 	"secondary_color": "ffff00",
-	"mana": { "min": 100 },
-	"burnout": { "min": 50 },
-	"duration": { "min": 5, "max": 20 },
-	"tags": [ "block" ],
-	"hidden_tags": [ "normal" ]
+	"mana": {
+		"min": 100
+	},
+	"burnout": {
+		"min": 50
+	},
+	"duration": {
+		"min": 5,
+		"max": 20
+	},
+	"tags": [
+		"block"
+	],
+	"hidden_tags": [
+		"normal"
+	]
 }

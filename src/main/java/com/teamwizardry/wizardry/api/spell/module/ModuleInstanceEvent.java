@@ -5,11 +5,10 @@ import com.teamwizardry.wizardry.api.spell.SpellRing;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRange;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry.Attribute;
 import com.teamwizardry.wizardry.api.util.DefaultHashMap;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.world.World;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.Level;
 
-import javax.annotation.Nonnull;
 import java.awt.*;
 
 public class ModuleInstanceEvent extends ModuleInstance {
@@ -19,7 +18,6 @@ public class ModuleInstanceEvent extends ModuleInstance {
 		super(moduleClass, createdByFactory, subModuleID, icon, itemStack, primaryColor, secondaryColor, attributeRanges);
 	}
 
-	@Nonnull
 	@Override
 	public ModuleType getModuleType() {
 		return ModuleType.EVENT;
@@ -37,7 +35,7 @@ public class ModuleInstanceEvent extends ModuleInstance {
 	 * Only return false if the spellData cannot be taxed from mana. Return true otherwise.
 	 */
 	@Override
-	public boolean run(@Nonnull World world, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	public boolean run(Level world, SpellData spell, SpellRing spellRing) {
 		return ((IModuleEvent) moduleClass).run(world, this, spell, spellRing);
 	}
 }

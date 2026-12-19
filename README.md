@@ -1,6 +1,14 @@
 # Wizardry
-[![Wizardry Curse Stats](http://cf.way2muchnoise.eu/full_278155_downloads.svg)](https://minecraft.curseforge.com/projects/wizardry-mod)
-[![Build Status](https://travis-ci.org/TeamWizardry/Wizardry.svg?branch=master)](https://travis-ci.org/TeamWizardry/Wizardry)
+
+Unofficial NeoForge 1.21.1 port of [TeamWizardry's Wizardry](https://github.com/TeamWizardry/Wizardry), built from the original 1.12.2 source. All credit for the mod, its art and its sounds goes to TeamWizardry. Licensed under the LGPL-3.0, like the original.
+
+**This port is not made or supported by TeamWizardry.** Please report problems with it [here](https://github.com/AlphaSuckss/Wizardry-NeoForge-Port/issues), not to them.
+
+Needs Minecraft 1.21.1 and NeoForge 21.1.238 or newer. No other mods are needed (LibrarianLib is not used).
+
+Works with these, but does not need them:
+- **Curios:** halos, capes and pearl belts can be worn in Curios slots, like Baubles in the original.
+- **JEI:** shows the mana and fire recipes.
 
 Power is everything. It is what has driven you to learn the craft of wizardry; what has driven you to shun the limited teachings of Botanists, Thaumaturges and their ilk to create your own spells. You are only just now taking the first steps of this journey by studying this book you hold in your hands but, with dedication, you can become the master of these arts and break the chains on magic.
 
@@ -14,66 +22,47 @@ Good luck.
 
 ## For Packmakers:
 
+Recipes are data pack files, so `/reload` picks up changes. To change a built-in recipe, put a file with the same name in `data/wizardry/fluid_recipes` or `data/wizardry/fire_recipes`.
+
 ### Mana Recipe Format
-Mana recipes can be found, edited, created, and replaced in the config/wizardry/fluid_recipes folder, and can be placed inside any folder within that folder. Make sure to enable "customManaRecipes" in the main Wizardry config file if you wish to remove any default recipes.    
-Only .json files will be read.
+`data/<namespace>/fluid_recipes/<name>.json`
 
 ```
 {
-  "type": "item" or "block" // Item recipes drop in-world, while Block recipes place the given output block.
-  "output":
-  {
-    "item": "string"    // Registry name of item or block resulting from recipe.
-    "data": number      // Only optional if the item has only one variant.
-    "nbt": { ... }      // Optional, only used by "item" type recipes. Specifies the exact NBT compound the output will be created with.
-  },
-  "input":
-  {
-    "item": "string"    // Registry name of item being loaded.
-    "data": number      // Only optional if the item has only one variant.
-    OR
-    "type": "forge:ore_dict", "ore": "string" // Oredict value for the recipe's item, only used if "name" value is not given. Ignores "meta" value if used.
-  },
-  "extraInputs":        // Optional, use if recipe has more than one input item.
-  [
-    {
-      "item": "string"  // All values here function the same as the "input" field
-      "data": number    // Only optional if the item has only one variant.
-      OR
-      "type": "forge:ore_dict", "ore": "string"
-    },
-    ...
-  ],
-  "fluid": "fluid_name" // Optional, change the fluid the recipe crafts in. Defaults to "mana_fluid" if not present.
-  "duration": number    // Optional, amount of time required for the recipe to run. Defaults to 200 ticks if not present.
-  "required": number    // Optional, number of source blocks required to craft. Defaults to 1 if not present.
-  "consume": boolean    // Optional, determines if the mana blocks required for the recipe will be consumed when processing finishes. Defaults to false if not present.
-  "explode": boolean    // Optional, determines if any nearby entities will be pushed away when the recipe finishes. Defaults to false if not present.
-  "bubbling": boolean   // Optional, determines if the items in the pool will make bubbling noises over the recipe's duration. Defaults to true if not present.
-  "harp": boolean       // Optional, if true, a few notes will play on a harp when the recipe completes. Defaults to true if not present.
-  "instant": boolean    // Optional, if true, then recipes with 0 duration that don't consume mana will run concurrently. Defaults to true if not present.
+  "input": { "item": "minecraft:diamond" },   // Any ingredient: "item", "tag" or a NeoForge ingredient type
+  "extraInputs": [ { "tag": "c:gems" }, ... ], // Optional, for recipes with more than one input
+  "output": { "id": "minecraft:stick", "count": 1, "components": { ... } }, // Drops an item
+                                               // or { "block": "minecraft:stone" } to place a block instead
+  "fluid": "wizardry:mana_fluid",  // Optional, the fluid it crafts in. Mana if not present
+  "duration": 100,                 // Optional, time in ticks
+  "required": 1,                   // Optional, number of source blocks needed
+  "consume": false,                // Optional, whether those source blocks are used up
+  "explode": false,                // Optional, whether nearby entities are pushed away at the end
+  "bubbling": true,                // Optional, bubbling noises while it runs
+  "harp": true,                    // Optional, harp notes at the end
+  "instant": true                  // Optional, recipes with 0 duration that don't consume mana do the whole stack at once
 }
 ```
 
 ### Fire Recipe Format
-Fire recipes can be found, edited, created, and replaced in the config/wizardry/fire_recipes folder, and can be placed inside any folder within that folder. Make sure to enable "customFireRecipes" in the main Wizardry config file if you wish to remove any default recipes.    
-Only .json files will be read.
+`data/<namespace>/fire_recipes/<name>.json`
 
 ```
 {
-  "input":
-  {
-    "item": "string"  // Registry name of recipe's input
-    "data": number    // Only optional if the item has only one variant.
-    OR
-    "type": "forge:ore_dict", "ore": "string" // Oredict value for the recipe's input item
-  },
-  "output":
-  {
-    "item": "string"  // Registry name of recipe's output
-    "data": number    // Only optional if the item has only one variant.
-    "count": number   // Optional, defaults to 1. Number of output items per input item
-  },
-  "duration": number  // Optional, defaults to 200. Duration in ticks of the recipe
+  "input": { "item": "minecraft:redstone" },            // Any ingredient
+  "output": { "id": "wizardry:devil_dust", "count": 1 }, // For each input item
+  "duration": 200                                        // Optional, time in ticks
 }
 ```
+
+## What changed from 1.12.2
+
+- Kotlin and LibrarianLib are gone. The parts of LibrarianLib that the mod used are rebuilt in `com.teamwizardry.wizardry.lib`.
+- Recipes are data pack files instead of config files.
+- The worn items use Curios slots instead of Baubles.
+- The Zach Corruption effect is left out. It was unfinished in the original.
+- Drawing, particles and spells were reworked to be faster, and many bugs of the old version are fixed.
+
+## Building
+
+`./gradlew build` with Java 21. The jar ends up in `build/libs`.

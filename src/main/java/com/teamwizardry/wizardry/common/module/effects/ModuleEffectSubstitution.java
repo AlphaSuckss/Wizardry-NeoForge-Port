@@ -1,12 +1,9 @@
 package com.teamwizardry.wizardry.common.module.effects;
 
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
-import com.teamwizardry.librarianlib.features.math.interpolate.StaticInterp;
-import com.teamwizardry.librarianlib.features.math.interpolate.numeric.InterpFloatInOut;
-import com.teamwizardry.librarianlib.features.math.interpolate.position.InterpHelix;
-import com.teamwizardry.librarianlib.features.particle.ParticleBuilder;
-import com.teamwizardry.librarianlib.features.particle.ParticleSpawner;
-import com.teamwizardry.librarianlib.features.particle.functions.InterpColorHSV;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.server.level.ServerLevel;
+import java.util.List;
+import net.minecraft.core.registries.BuiltInRegistries;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.NBTConstants;
 import com.teamwizardry.wizardry.api.spell.IBlockSelectable;
@@ -22,29 +19,34 @@ import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.api.util.RenderUtils;
 import com.teamwizardry.wizardry.api.util.interp.InterpScale;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import net.minecraft.block.Block;
-import net.minecraft.block.properties.IProperty;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.init.Blocks;
-import net.minecraft.item.ItemBlock;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTUtil;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.StaticInterp;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.numeric.InterpFloatInOut;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.position.InterpHelix;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleBuilder;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleSpawner;
+import com.teamwizardry.wizardry.lib.features.particle.functions.InterpColorHSV;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -60,54 +62,82 @@ public class ModuleEffectSubstitution implements IModuleEffect, IBlockSelectable
 		return new String[]{"modifier_increase_aoe"};
 	}
 
+	private static void teleport(Entity entity, Vec3 pos, float yaw, float pitch) {
+		entity.stopRiding();
+		if (entity instanceof ServerPlayer player) {
+			player.connection.teleport(pos.x, pos.y, pos.z, yaw, pitch);
+			return;
+		}
+		entity.setYRot(yaw);
+		entity.setXRot(pitch);
+		entity.teleportTo(pos.x, pos.y, pos.z);
+	}
+
+	/**
+	 * How many items a block is worth. A double slab needs two.
+	 *
+	 * @return 0 if it is worth more than its own item, such as grown wheat
+	 */
+	private static int getCost(Level world, BlockPos pos, BlockState state) {
+		int count = 0;
+		for (ItemStack drop : BlockUtils.silkTouchDrops((ServerLevel) world, pos, state)) {
+			if (!drop.is(state.getBlock().asItem())) return 0;
+			count += drop.getCount();
+		}
+		return Math.max(count, 1);
+	}
+
+	/** Half of a door or a bed cannot be exchanged. */
+	private static boolean isHalf(BlockState state) {
+		return state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) || state.hasProperty(BlockStateProperties.BED_PART);
+	}
+
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	public boolean run(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
 		Entity targetEntity = spell.getVictim(world);
 		Entity caster = spell.getCaster(world);
 		BlockPos targetBlock = spell.getTargetPos();
-		EnumFacing facing = spell.getFaceHit();
+		Direction facing = spell.getFaceHit();
 
 		if (caster == null) return false;
 
-		if (targetEntity instanceof EntityLivingBase) {
+		if (targetEntity instanceof LivingEntity) {
 			if (!spellRing.taxCaster(world, spell, true)) return false;
 
-			Vec3d posTarget = new Vec3d(targetEntity.posX, targetEntity.posY, targetEntity.posZ),
-					posCaster = new Vec3d(caster.posX, caster.posY, caster.posZ);
-			float yawTarget = targetEntity.rotationYaw,
-					pitchTarget = targetEntity.rotationPitch,
-					yawCaster = caster.rotationYaw,
-					pitchCaster = caster.rotationPitch;
+			Vec3 posTarget = new Vec3(targetEntity.getX(), targetEntity.getY(), targetEntity.getZ()),
+					posCaster = new Vec3(caster.getX(), caster.getY(), caster.getZ());
+			float yawTarget = targetEntity.getYRot(),
+					pitchTarget = targetEntity.getXRot(),
+					yawCaster = caster.getYRot(),
+					pitchCaster = caster.getXRot();
 
-			targetEntity.rotationYaw = yawCaster;
-			targetEntity.rotationPitch = pitchCaster;
-			targetEntity.setPositionAndUpdate(posCaster.x, posCaster.y, posCaster.z);
-
-			caster.rotationYaw = yawTarget;
-			caster.rotationPitch = pitchTarget;
-			caster.setPositionAndUpdate(posTarget.x, posTarget.y, posTarget.z);
-			world.playSound(null, caster.getPosition(), ModSounds.TELEPORT, CommonProxy.SoundCategory_WizardryGeneral, 1, RandUtil.nextFloat());
-			world.playSound(null, targetEntity.getPosition(), ModSounds.TELEPORT, CommonProxy.SoundCategory_WizardryGeneral, 1, RandUtil.nextFloat());
+			teleport(targetEntity, posCaster, yawCaster, pitchCaster);
+			teleport(caster, posTarget, yawTarget, pitchTarget);
+			world.playSound(null, caster.blockPosition(), ModSounds.TELEPORT, SoundSource.NEUTRAL, 1, RandUtil.nextFloat());
+			world.playSound(null, targetEntity.blockPosition(), ModSounds.TELEPORT, SoundSource.NEUTRAL, 1, RandUtil.nextFloat());
 
 			return true;
 
-		} else if (targetBlock != null && caster instanceof EntityPlayer) {
+		} else if (targetBlock != null && caster instanceof Player) {
 			if (facing == null) return false;
-			ItemStack hand = ((EntityPlayer) caster).getHeldItemMainhand();
+			ItemStack hand = ((Player) caster).getMainHandItem();
 			if (hand.isEmpty()) return false;
 
-			world.playSound(null, targetBlock, ModSounds.TELEPORT, CommonProxy.SoundCategory_WizardryGeneral, 1, RandUtil.nextFloat());
 			if (NBTHelper.hasNBTEntry(hand, "selected")) {
 
-				NBTTagCompound compound = NBTHelper.getCompound(hand, "selected");
+				CompoundTag compound = NBTHelper.getCompound(hand, "selected");
 				if (compound == null) return false;
 
-				IBlockState state = NBTUtil.readBlockState(compound);
-				IBlockState touchedBlock = world.getBlockState(targetBlock);
+				BlockState state = NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), compound);
+				if (state.hasProperty(BlockStateProperties.WATERLOGGED)) state = state.setValue(BlockStateProperties.WATERLOGGED, false);
+				BlockState touchedBlock = world.getBlockState(targetBlock);
+				if (state.isAir() || isHalf(state) || isHalf(touchedBlock)) return false;
+				int cost = getCost(world, targetBlock, state);
+				if (cost == 0) return false;
 
 				boolean misMatch = false;
-				for (IProperty property : touchedBlock.getPropertyKeys()) {
-					if (state.getPropertyKeys().contains(property)) {
+				for (Property property : touchedBlock.getProperties()) {
+					if (state.getProperties().contains(property)) {
 						if (state.getValue(property).equals(touchedBlock.getValue(property))) {
 
 						} else {
@@ -120,39 +150,41 @@ public class ModuleEffectSubstitution implements IModuleEffect, IBlockSelectable
 				double area = spellRing.getAttributeValue(world, AttributeRegistry.AREA, spell);
 
 				ItemStack stackBlock = null;
-				for (ItemStack stack : ((EntityPlayer) caster).inventory.mainInventory) {
+				for (ItemStack stack : ((Player) caster).getInventory().items) {
 					if (stack.isEmpty()) continue;
-					if (!(stack.getItem() instanceof ItemBlock)) continue;
-					Block block = ((ItemBlock) stack.getItem()).getBlock();
+					if (!(stack.getItem() instanceof BlockItem)) continue;
+					Block block = ((BlockItem) stack.getItem()).getBlock();
 					if (block != state.getBlock()) continue;
 
 					stackBlock = stack;
 					break;
 				}
 
-				if (stackBlock == null) return false;
+				if (stackBlock == null || stackBlock.getCount() < cost) return false;
+				world.playSound(null, targetBlock, ModSounds.TELEPORT, SoundSource.NEUTRAL, 1, RandUtil.nextFloat());
 
-				Set<BlockPos> blocks = BlockUtils.blocksInSquare(targetBlock, facing, Math.min(stackBlock.getCount(), (int) area), (int) ((Math.sqrt(area)+1)/2), pos -> {
-					if (world.isAirBlock(pos)) return true;
-					if (!world.isAirBlock(pos.offset(facing))) return true;
+				Set<BlockPos> blocks = BlockUtils.blocksInSquare(targetBlock, facing, Math.min(stackBlock.getCount() / cost, (int) area), (int) ((Math.sqrt(area)+1)/2), pos -> {
+					if (world.isEmptyBlock(pos)) return true;
+					if (!world.isEmptyBlock(pos.relative(facing))) return true;
 
-					IBlockState block = world.getBlockState(pos);
+					BlockState block = world.getBlockState(pos);
 					return block.getBlock() != touchedBlock.getBlock();
 				});
 
 				if (blocks.isEmpty()) return true;
 
 				for (BlockPos pos : blocks) {
-					if (stackBlock.isEmpty()) return true;
+					if (stackBlock.getCount() < cost) return true;
 					if (!spellRing.taxCaster(world, spell, 1 / area, false)) return false;
-					if (world.isAirBlock(pos)) continue;
+					if (world.isEmptyBlock(pos)) continue;
 					if (world.getBlockState(pos).getBlock() == state.getBlock()) continue;
 
-					stackBlock.shrink(1);
-
-					IBlockState oldState = world.getBlockState(pos);
-					BlockUtils.placeBlock(world, pos, state, (EntityPlayerMP) caster);
-					((EntityPlayer) caster).inventory.addItemStackToInventory(new ItemStack(oldState.getBlock().getItemDropped(oldState, world.rand, 0)));
+					ServerPlayer player = (ServerPlayer) caster;
+					List<ItemStack> drops = BlockUtils.silkTouchDrops((ServerLevel) world, pos, world.getBlockState(pos));
+					if (!BlockUtils.placeBlock(world, pos, state, player) || player.getAbilities().instabuild) continue;
+					stackBlock.shrink(cost);
+					// Drops what does not fit.
+					drops.forEach(player.getInventory()::placeItemBackInInventory);
 				}
 			}
 			return true;
@@ -162,8 +194,8 @@ public class ModuleEffectSubstitution implements IModuleEffect, IBlockSelectable
 	}
 
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
 		Entity caster = spell.getCaster(world);
 		BlockPos targetBlock = spell.getTargetPos();
 		Entity targetEntity = spell.getVictim(world);
@@ -171,42 +203,42 @@ public class ModuleEffectSubstitution implements IModuleEffect, IBlockSelectable
 		if (targetEntity != null && caster != null) {
 
 			ParticleBuilder glitter = new ParticleBuilder(RandUtil.nextInt(20, 30));
-			glitter.setRender(new ResourceLocation(Wizardry.MODID, NBTConstants.MISC.SPARKLE_BLURRED));
+			glitter.setRender(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
 			glitter.setColorFunction(new InterpColorHSV(instance.getPrimaryColor(), instance.getSecondaryColor()));
-			ParticleSpawner.spawn(glitter, world, new StaticInterp<>(new Vec3d(targetEntity.posX, targetEntity.posY, targetEntity.posZ)), 50, RandUtil.nextInt(20, 30), (aFloat, particleBuilder) -> {
+			ParticleSpawner.spawn(glitter, world, new StaticInterp<>(new Vec3(targetEntity.getX(), targetEntity.getY(), targetEntity.getZ())), 50, RandUtil.nextInt(20, 30), (aFloat, particleBuilder) -> {
 				glitter.setScale((float) RandUtil.nextDouble(0.3, 1));
 				glitter.setAlphaFunction(new InterpFloatInOut(0.3f, (float) RandUtil.nextDouble(0.6, 1)));
 				glitter.setLifetime(RandUtil.nextInt(10, 20));
 				glitter.setScaleFunction(new InterpScale(1, 0));
 				glitter.setPositionFunction(new InterpHelix(
-						new Vec3d(0, 0, 0),
-						new Vec3d(0, 2, 0),
+						new Vec3(0, 0, 0),
+						new Vec3(0, 2, 0),
 						0.5f, 0f, 1, RandUtil.nextFloat()
 				));
 			});
 
 			glitter.setColorFunction(new InterpColorHSV(instance.getSecondaryColor(), instance.getPrimaryColor()));
-			ParticleSpawner.spawn(glitter, world, new StaticInterp<>(new Vec3d(caster.posX, caster.posY, caster.posZ)), 50, RandUtil.nextInt(20, 30), (aFloat, particleBuilder) -> {
+			ParticleSpawner.spawn(glitter, world, new StaticInterp<>(new Vec3(caster.getX(), caster.getY(), caster.getZ())), 50, RandUtil.nextInt(20, 30), (aFloat, particleBuilder) -> {
 				glitter.setScale((float) RandUtil.nextDouble(0.3, 1));
 				glitter.setAlphaFunction(new InterpFloatInOut(0.3f, (float) RandUtil.nextDouble(0.6, 1)));
 				glitter.setLifetime(RandUtil.nextInt(10, 20));
 				glitter.setScaleFunction(new InterpScale(1, 0));
 				glitter.setPositionFunction(new InterpHelix(
-						new Vec3d(0, 0, 0),
-						new Vec3d(0, 4, 0),
+						new Vec3(0, 0, 0),
+						new Vec3(0, 4, 0),
 						1f, 0f, 1, RandUtil.nextFloat()
 				));
 			});
 		} else if (targetBlock != null) {
 			ParticleBuilder glitter = new ParticleBuilder(RandUtil.nextInt(20, 30));
-			glitter.setRender(new ResourceLocation(Wizardry.MODID, NBTConstants.MISC.SPARKLE_BLURRED));
+			glitter.setRender(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
 			glitter.setColorFunction(new InterpColorHSV(instance.getPrimaryColor(), instance.getSecondaryColor()));
-			ParticleSpawner.spawn(glitter, world, new StaticInterp<>(new Vec3d(targetBlock).add(0.5, 0.5, 0.5)), 20, 0, (aFloat, particleBuilder) -> {
+			ParticleSpawner.spawn(glitter, world, new StaticInterp<>(Vec3.atLowerCornerOf(targetBlock).add(0.5, 0.5, 0.5)), 20, 0, (aFloat, particleBuilder) -> {
 				glitter.setScale((float) RandUtil.nextDouble(0.3, 1));
 				glitter.setAlphaFunction(new InterpFloatInOut(0.3f, (float) RandUtil.nextDouble(0.6, 1)));
 				glitter.setLifetime(RandUtil.nextInt(10, 20));
 				glitter.setScaleFunction(new InterpScale(1, 0));
-				glitter.setMotion(new Vec3d(
+				glitter.setMotion(new Vec3(
 						RandUtil.nextDouble(-0.1, 0.1),
 						RandUtil.nextDouble(-0.1, 0.1),
 						RandUtil.nextDouble(-0.1, 0.1)
@@ -215,9 +247,8 @@ public class ModuleEffectSubstitution implements IModuleEffect, IBlockSelectable
 		}
 	}
 
-	@NotNull
 	@Override
-	public SpellData renderVisualization(@Nonnull World world, ModuleInstanceEffect instance, @Nonnull SpellData data, @Nonnull SpellRing ring, float partialTicks) {
+	public SpellData renderVisualization(Level world, ModuleInstanceEffect instance, SpellData data, SpellRing ring, float partialTicks) {
 		if (ring.getParentRing() != null
 				&& ring.getParentRing().getModule() != null
 				&& ring.getParentRing().getModule() == ModuleRegistry.INSTANCE.getModule("event_collide_entity"))
@@ -225,31 +256,31 @@ public class ModuleEffectSubstitution implements IModuleEffect, IBlockSelectable
 
 		Entity caster = data.getCaster(world);
 		BlockPos targetBlock = data.getTargetPos();
-		EnumFacing facing = data.getFaceHit();
+		Direction facing = data.getFaceHit();
 
 
-		if (!(caster instanceof EntityLivingBase)) return data;
-		ItemStack hand = ((EntityLivingBase) caster).getHeldItemMainhand();
+		if (!(caster instanceof LivingEntity)) return data;
+		ItemStack hand = ((LivingEntity) caster).getMainHandItem();
 
 		if (hand.isEmpty()) return data;
 
-		if (targetBlock != null && caster instanceof EntityPlayer) {
+		if (targetBlock != null && caster instanceof Player) {
 			if (facing == null) return data;
 			if (NBTHelper.hasNBTEntry(hand, "selected")) {
-				NBTTagCompound compound = NBTHelper.getCompound(hand, "selected");
+				CompoundTag compound = NBTHelper.getCompound(hand, "selected");
 				if (compound == null) return data;
 
-				IBlockState state = NBTUtil.readBlockState(compound);
-				IBlockState targetState = instance.getCachableBlockstate(world, targetBlock, data);
+				BlockState state = NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), compound);
+				BlockState targetState = instance.getCachableBlockstate(world, targetBlock, data);
 				if (targetState.getBlock() == state.getBlock()) return data;
 
 				double area = ring.getAttributeValue(world, AttributeRegistry.AREA, data);
 
 				ItemStack stackBlock = null;
-				for (ItemStack stack : ((EntityPlayer) caster).inventory.mainInventory) {
+				for (ItemStack stack : ((Player) caster).getInventory().items) {
 					if (stack.isEmpty()) continue;
-					if (!(stack.getItem() instanceof ItemBlock)) continue;
-					Block block = ((ItemBlock) stack.getItem()).getBlock();
+					if (!(stack.getItem() instanceof BlockItem)) continue;
+					Block block = ((BlockItem) stack.getItem()).getBlock();
 					if (block != state.getBlock()) continue;
 					stackBlock = stack;
 					break;
@@ -259,37 +290,37 @@ public class ModuleEffectSubstitution implements IModuleEffect, IBlockSelectable
 				stackBlock = stackBlock.copy();
 
 				Set<BlockPos> blocks = BlockUtils.blocksInSquare(targetBlock, facing, Math.min(stackBlock.getCount(), (int) area), (int) ((Math.sqrt(area)+1)/2), pos -> {
-					BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos(pos);
-					IBlockState adjacentState = world.getBlockState(mutable.offset(facing));
-					if (adjacentState.getBlock() != Blocks.AIR) return true;
+					BlockPos.MutableBlockPos mutable = pos.mutable();
+					BlockState adjacentState = world.getBlockState(mutable.relative(facing));
+					if (!adjacentState.isAir()) return true;
 
-					IBlockState block = world.getBlockState(pos);
+					BlockState block = world.getBlockState(pos);
 					return block.getBlock() != targetState.getBlock();
 				});
 
 				if (blocks.isEmpty()) return data;
 
-				HashMap<BlockPos, IBlockState> blockStateCache = new HashMap<>();
+				HashMap<BlockPos, BlockState> blockStateCache = new HashMap<>();
 				for (BlockPos pos : blocks) {
 					blockStateCache.put(pos, world.getBlockState(pos));
 				}
 
-				HashMap<BlockPos, IBlockState> tmpCache = new HashMap<>(blockStateCache);
+				HashMap<BlockPos, BlockState> tmpCache = new HashMap<>(blockStateCache);
 
 
-				for (Map.Entry<BlockPos, IBlockState> entry : tmpCache.entrySet()) {
+				for (Map.Entry<BlockPos, BlockState> entry : tmpCache.entrySet()) {
 
 					if (BlockUtils.isAnyAir(entry.getValue())) continue;
 
-					BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos(entry.getKey());
-					for (EnumFacing face : EnumFacing.VALUES) {
+					BlockPos.MutableBlockPos mutable = entry.getKey().mutable();
+					for (Direction face : Direction.values()) {
 
 						mutable.move(face);
 
-						IBlockState adjState;
+						BlockState adjState;
 						if (!blockStateCache.containsKey(mutable)) {
 							adjState = world.getBlockState(mutable);
-							blockStateCache.put(mutable.toImmutable(), adjState);
+							blockStateCache.put(mutable.immutable(), adjState);
 						} else adjState = blockStateCache.get(mutable);
 
 						if (adjState.getBlock() != targetState.getBlock() || !blocks.contains(mutable)) {

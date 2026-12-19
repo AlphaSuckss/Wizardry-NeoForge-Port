@@ -1,178 +1,62 @@
 package com.teamwizardry.wizardry.api.block;
 
+import net.minecraft.world.level.block.state.properties.Property;
 import com.teamwizardry.wizardry.api.structure.WizardryStructure;
 import com.teamwizardry.wizardry.init.ModBlocks;
-import net.minecraft.block.BlockStairs;
-import net.minecraft.block.material.Material;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Blocks;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.crafting.IRecipe;
-import net.minecraft.item.crafting.Ingredient;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraft.world.gen.structure.template.Template;
-import net.minecraftforge.fml.common.registry.ForgeRegistries;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * Created by Demoniaque.
- */
 public interface IStructure {
-
-	@Deprecated
-	static ItemStack craftItemFromInventory(EntityPlayer player, ItemStack output) {
-		HashSet<IRecipe> recipes = getRecipesForItem(output);
-		if (recipes.isEmpty()) return ItemStack.EMPTY;
-
-		HashMap<ItemStack, Integer> finalInv = new HashMap<>();
-		IRecipe finalRecipe = null;
-		mainLoop:
-		for (IRecipe recipe : recipes) {
-			if (recipe == null) continue;
-			finalInv.clear();
-			finalRecipe = recipe;
-
-			ingLoop:
-			for (Ingredient ingredient : recipe.getIngredients()) {
-				if (ingredient.getMatchingStacks().length <= 0) continue;
-
-				// Check if has items
-				{
-					HashMap<Item, Integer> countStacks = new HashMap<>();
-					HashMap<Item, Integer> countAgainstStacks = new HashMap<>();
-					for (ItemStack stack : player.inventory.mainInventory) {
-						if (stack.isEmpty()) continue;
-						countStacks.put(stack.getItem(), countStacks.getOrDefault(stack.getItem(), 0) + stack.getCount());
-					}
-
-					for (ItemStack stack : finalInv.keySet()) {
-						countAgainstStacks.put(stack.getItem(), countAgainstStacks.getOrDefault(stack.getItem(), 0) + finalInv.get(stack));
-					}
-
-					for (Item countStack : countStacks.keySet()) {
-						if (countStacks.get(countStack) < countAgainstStacks.getOrDefault(countStack, 0)) {
-							finalInv.clear();
-							finalRecipe = null;
-							continue mainLoop;
-						}
-					}
-				}
-
-				for (ItemStack variant : ingredient.getMatchingStacks()) {
-					ItemStack stack;
-					if (player.inventory.hasItemStack(variant)) {
-						stack = player.inventory.getStackInSlot(player.inventory.getSlotFor(variant));
-					} else {
-						stack = craftItemFromInventory(player, variant);
-						if (!stack.isEmpty()) {
-							player.inventory.addItemStackToInventory(stack);
-							player.inventory.markDirty();
-						}
-					}
-					if (stack.isEmpty()) continue ingLoop;
-					finalInv.put(stack,
-							(finalInv.getOrDefault(stack, 0)) + variant.getCount());
-					continue ingLoop;
-				}
-				continue mainLoop;
-			}
-			break;
-		}
-
-		if (finalRecipe == null) return ItemStack.EMPTY;
-
-		if (finalInv.isEmpty()) return ItemStack.EMPTY;
-		else {
-			for (ItemStack stack : finalInv.keySet()) {
-				stack.shrink(finalInv.get(stack));
-			}
-			return finalRecipe.getRecipeOutput().copy();
-		}
-	}
-
-	@Deprecated
-	static ItemStack findItemInventoryFromItem(EntityPlayer player, ItemStack toFind) {
-		ItemStack stack = ItemStack.EMPTY;
-		for (ItemStack invStack : player.inventory.mainInventory)
-			if (!invStack.isEmpty()
-					&& invStack.isItemEqual(toFind)) {
-				stack = invStack;
-				break;
-			}
-		return stack;
-	}
-
-	@Deprecated
-	static HashSet<IRecipe> getRecipesForItem(ItemStack stack) {
-		HashSet<IRecipe> recipes = new HashSet<>();
-		for (IRecipe recipe : ForgeRegistries.RECIPES.getValues()) {
-			if (recipe == null) continue;
-			if (ItemStack.areItemsEqualIgnoreDurability(recipe.getRecipeOutput(), stack)) {
-				recipes.add(recipe);
-			}
-		}
-		return recipes;
-	}
-
 	WizardryStructure getStructure();
 
-	/**
-	 * Will return a list of blocks that are incorrect. If this list is empty, the structure is complete.
-	 */
-	default Set<BlockPos> testStructure(World world, BlockPos pos) {
+	private static boolean matches(BlockState wanted, BlockState found) {
+		if (wanted == found) return true;
+		if (wanted.getBlock() != found.getBlock()) return wanted.is(ModBlocks.MANA_BATTERY) && found.is(ModBlocks.CREATIVE_MANA_BATTERY);
+		for (Property<?> property : wanted.getProperties())
+			if (property != BlockStateProperties.WATERLOGGED && !wanted.getValue(property).equals(found.getValue(property))) return false;
+		return true;
+	}
+
+	/** Like {@link #testStructure}, but stops at the first wrong block. */
+	default boolean isComplete(Level world, BlockPos pos) {
+		BlockPos.MutableBlockPos realPos = new BlockPos.MutableBlockPos();
+		for (WizardryStructure.Part part : getStructure().getParts()) {
+			BlockState found = world.getBlockState(realPos.setWithOffset(pos, part.pos()));
+			if (matches(part.state(), found)) continue;
+			return found.getBlock() instanceof StairBlock && found.is(part.state().getBlock()) && testStructure(world, pos).isEmpty();
+		}
+		return true;
+	}
+
+	/** Where the blocks around a position are wrong. Stairs that only face the wrong way are turned. */
+	default Set<BlockPos> testStructure(Level world, BlockPos pos) {
 		Set<BlockPos> errors = new HashSet<>();
-
-		for (Template.BlockInfo info : getStructure().blockInfos()) {
-			if (info.blockState == null) continue;
-			if (info.blockState.getMaterial() == Material.AIR || info.blockState.getBlock() == Blocks.STRUCTURE_VOID)
+		for (WizardryStructure.Part part : getStructure().getParts()) {
+			BlockPos realPos = pos.offset(part.pos());
+			BlockState wanted = part.state();
+			BlockState found = world.getBlockState(realPos);
+			if (matches(wanted, found)) continue;
+			if (wanted.getBlock() instanceof StairBlock && found.is(wanted.getBlock()) && wanted.getValue(StairBlock.HALF) == found.getValue(StairBlock.HALF)) {
+				if (!world.isClientSide) world.setBlock(realPos, wanted.setValue(StairBlock.WATERLOGGED, found.getValue(StairBlock.WATERLOGGED)), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
 				continue;
-
-			BlockPos realPos = info.pos.add(pos).subtract(getStructure().getOrigin());
-			IBlockState state = world.getBlockState(realPos);
-			if (state != info.blockState) {
-
-				if (state.getBlock() == ModBlocks.CREATIVE_MANA_BATTERY && info.blockState.getBlock() == ModBlocks.MANA_BATTERY) {
-					continue;
-				}
-
-				if (info.blockState.getBlock() instanceof BlockStairs && state.getBlock() instanceof BlockStairs
-						&& info.blockState.getBlock() == state.getBlock()
-						&& info.blockState.getValue(BlockStairs.HALF) == state.getValue(BlockStairs.HALF)
-						&& info.blockState.getValue(BlockStairs.SHAPE) == state.getValue(BlockStairs.SHAPE)) {
-					if (info.blockState.getValue(BlockStairs.FACING) != state.getValue(BlockStairs.FACING))
-						world.setBlockState(realPos, info.blockState);
-					continue;
-				}
-				errors.add(realPos);
 			}
+			errors.add(realPos);
 		}
 		return errors;
 	}
 
-	default boolean buildStructure(World world, BlockPos pos) {
-		if (world.isRemote) return true;
-
-		for (Template.BlockInfo info : getStructure().blockInfos()) {
-			if (info.blockState == null) continue;
-
-			BlockPos realPos = info.pos.add(pos).subtract(getStructure().getOrigin());
-			IBlockState state = world.getBlockState(realPos);
-			if (state != info.blockState) {
-
-				if (state.getBlock() == ModBlocks.CREATIVE_MANA_BATTERY && info.blockState.getBlock() == ModBlocks.MANA_BATTERY) {
-					continue;
-				}
-
-				world.setBlockState(realPos, info.blockState);
-
-			}
+	default void buildStructure(Level world, BlockPos pos) {
+		if (world.isClientSide) return;
+		for (WizardryStructure.Part part : getStructure().getParts()) {
+			BlockPos realPos = pos.offset(part.pos());
+			if (!matches(part.state(), world.getBlockState(realPos))) world.setBlock(realPos, part.state(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
 		}
-		return true;
 	}
 }

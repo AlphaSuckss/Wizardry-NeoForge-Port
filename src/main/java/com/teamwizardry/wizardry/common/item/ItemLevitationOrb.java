@@ -1,64 +1,26 @@
 package com.teamwizardry.wizardry.common.item;
 
-import com.teamwizardry.librarianlib.features.base.item.IItemColorProvider;
-import com.teamwizardry.librarianlib.features.base.item.ItemMod;
-import com.teamwizardry.wizardry.api.capability.player.mana.ManaManager;
-import kotlin.jvm.functions.Function2;
-import net.minecraft.creativetab.CreativeTabs;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.item.IItemPropertyGetter;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.NonNullList;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import com.teamwizardry.wizardry.lib.features.base.item.IItemColorProvider;
+import com.teamwizardry.wizardry.lib.features.base.item.ItemMod;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.common.property.Properties;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import java.awt.*;
+import java.awt.Color;
+import java.util.function.BiFunction;
 
-/**
- * Created by Demoniaque on 6/21/2016.
- */
+/** Slows its holder's fall until it runs out. */
 public class ItemLevitationOrb extends ItemMod implements IItemColorProvider {
-
 	public ItemLevitationOrb() {
-		super("levitation_orb");
-		this.setMaxDamage(60);
-		this.setMaxStackSize(1);
-
-		this.addPropertyOverride(new ResourceLocation("fill"), new IItemPropertyGetter() {
-			@SideOnly(Side.CLIENT)
-			public float apply(@Nonnull ItemStack stack, @Nullable World worldIn, @Nullable EntityLivingBase entityIn) {
-				return 1 - (float) stack.getItemDamage() / (float) stack.getMaxDamage();
-			}
-		});
+		super("levitation_orb", new Properties().durability(60));
 	}
 
-	@NotNull
-	@Override
-	public String getTranslationKey(@NotNull ItemStack stack) {
-		float percentage = (int) (10 * ManaManager.getMana(stack) / ManaManager.getMaxMana(stack)) / 10f;
-		return super.getTranslationKey(stack) + ".fill." + ((int) (percentage * 100));
+	/** How full it looks, from 0 to 1. */
+	public static float getFill(ItemStack stack) {
+		return 1 - (float) stack.getDamageValue() / stack.getMaxDamage();
 	}
 
 	@Override
-	public void getSubItems(@Nullable CreativeTabs tab, @Nonnull NonNullList<ItemStack> subItems) {
-		if (isInCreativeTab(tab)) {
-
-			for (int i = 1; i < 10; i++) {
-				ItemStack stack = new ItemStack(this);
-				stack.setItemDamage((int) (stack.getMaxDamage() * (i / 10.0)));
-				subItems.add(stack);
-			}
-		}
-	}
-
-	@Nullable
-	@Override
-	public Function2<ItemStack, Integer, Integer> getItemColorFunction() {
+	public BiFunction<ItemStack, Integer, Integer> getItemColorFunction() {
 		return (stack, tintIndex) -> tintIndex == 0 ? Color.ORANGE.getRGB() : 0xFFFFFF;
 	}
 }

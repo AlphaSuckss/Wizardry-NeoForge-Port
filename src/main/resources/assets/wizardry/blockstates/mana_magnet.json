@@ -1,7 +1,7 @@
 {
-  "variants": {
-    "normal": {
-      "model": "wizardry:mana_magnet"
-    }
-  }
+	"variants": {
+		"": {
+			"model": "wizardry:block/mana_magnet"
+		}
+	}
 }

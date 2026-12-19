@@ -9,8 +9,8 @@ import com.teamwizardry.wizardry.api.capability.player.mana.ManaManager;
 import com.teamwizardry.wizardry.api.item.BaublesSupport;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeModifier;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRange;
-import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry.Attribute;
+import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry;
 import com.teamwizardry.wizardry.api.spell.attribute.Operation;
 import com.teamwizardry.wizardry.api.spell.module.ModuleInstance;
 import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceModifier;
@@ -18,21 +18,19 @@ import com.teamwizardry.wizardry.api.spell.module.ModuleOverrideHandler;
 import com.teamwizardry.wizardry.api.util.FixedPointUtils;
 import com.teamwizardry.wizardry.init.ModItems;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.common.util.Constants;
-import net.minecraftforge.common.util.INBTSerializable;
+import com.teamwizardry.wizardry.lib.features.saving.NBTSerializable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.tuple.Pair;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.awt.*;
 import java.util.*;
@@ -42,40 +40,37 @@ import java.util.List;
  * Modules ala IBlockStates. <br />
  * <b>IMPORTANT</b>: All new NBT fields, which are float or double should be stored in their fixed point form.
  * Also lists and compounds must be sorted by some arbitrary, but fixed, order.
- * This way it is assured that the {@link NBTBase#equals} in the resulting NBT is reliable.
+ * This way it is assured that the {@link Tag#equals} in the resulting NBT is reliable.
  */
-public class SpellRing implements INBTSerializable<NBTTagCompound> {
+public class SpellRing implements NBTSerializable<CompoundTag> {
 
 	/**
 	 * Mostly used as a cache key. <br/>
 	 * <b>NOTE</b>: Must be initialized only by {@link #serializeNBT()} to have a normalized key!
 	 */
-	private NBTTagCompound serializedTag = null;
+	private CompoundTag serializedTag = null;
 
 	/**
 	 * Store all processed modifier info and any extra you want here.
 	 * Used by modifier processing and the WorktableGUI to save GUI in TileWorktable <br/>
-	 * <b>NOTE</b>: Must be initialized only by {@link #processModifiers()} or {@link #deserializeNBT(NBTTagCompound)}
+	 * <b>NOTE</b>: Must be initialized only by {@link #processModifiers()} or {@link #deserializeNBT(CompoundTag)}
 	 * to have normalized keys, used for cache nbt!
 	 */
-	private NBTTagCompound informationTag = new NBTTagCompound();
+	private CompoundTag informationTag = new CompoundTag();
 
 	/**
 	 * A map holding compile time modifiers.
 	 */
-	@Nonnull
 	private ArrayListMultimap<Operation, AttributeModifierSpellRing> compileTimeModifiers = ArrayListMultimap.create();
 
 	/**
 	 * Primary rendering color.
 	 */
-	@Nonnull
 	private Color primaryColor = Color.WHITE;
 
 	/**
 	 * Secondary rendering color.
 	 */
-	@Nonnull
 	private Color secondaryColor = Color.WHITE;
 
 	/**
@@ -104,8 +99,8 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	/**
 	 * Differentiate between spellrings easily.
 	 */
-	@Nonnull
-	private UUID uniqueID = UUID.randomUUID();
+	@Nullable
+	private UUID uniqueID;
 
 	/**
 	 * The constructor.<br/>
@@ -120,7 +115,7 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 *
 	 * @param module the module to construct the spell from.
 	 */
-	SpellRing(@Nonnull ModuleInstance module) {
+	SpellRing(ModuleInstance module) {
 		setModule(module);
 	}
 
@@ -131,7 +126,7 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 * @param compound the tag compound to deserialize from
 	 * @return A created spell ring.
 	 */
-	public static SpellRing deserializeRing(NBTTagCompound compound) {
+	public static SpellRing deserializeRing(CompoundTag compound) {
 		SpellRing ring = new SpellRing();
 		ring.deserializeNBT(compound);
 
@@ -152,12 +147,12 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 * @param informationMap a source key-value list, storing information.
 	 * @return normalized information NBT compound
 	 */
-	private static NBTTagCompound sortInformationTag(Map<String, Float> informationMap) {
+	private static CompoundTag sortInformationTag(Map<String, Float> informationMap) {
 		ArrayList<Pair<String, Float>> sortedInformationList = new ArrayList<>(informationMap.size());
 		informationMap.forEach((key, val) -> sortedInformationList.add(Pair.of(key, FixedPointUtils.doubleToFixed(val))));
 		sortedInformationList.sort(Comparator.comparing(Pair::getKey));
 
-		NBTTagCompound newInformationTag = new NBTTagCompound();
+		CompoundTag newInformationTag = new CompoundTag();
 		for (Pair<String, Float> entry : sortedInformationList) {
 			FixedPointUtils.setFixedToNBT(newInformationTag, entry.getKey(), entry.getValue());
 		}
@@ -171,14 +166,14 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 * @param informationNbt a source NBT compound
 	 * @return normalized information NBT compound
 	 */
-	private static NBTTagCompound sortInformationTag(NBTTagCompound informationNbt) {
-		ArrayList<Pair<String, Float>> sortedInformationList = new ArrayList<>(informationNbt.getSize());
-		for (String key : informationNbt.getKeySet()) {
+	private static CompoundTag sortInformationTag(CompoundTag informationNbt) {
+		ArrayList<Pair<String, Float>> sortedInformationList = new ArrayList<>(informationNbt.size());
+		for (String key : informationNbt.getAllKeys()) {
 			sortedInformationList.add(Pair.of(key, FixedPointUtils.getFixedFromNBT(informationNbt, key)));
 		}
 		sortedInformationList.sort(Comparator.comparing(Pair::getKey));
 
-		NBTTagCompound newInformationTag = new NBTTagCompound();
+		CompoundTag newInformationTag = new CompoundTag();
 		for (Pair<String, Float> entry : sortedInformationList) {
 			FixedPointUtils.setFixedToNBT(newInformationTag, entry.getKey(), entry.getValue());
 		}
@@ -192,20 +187,20 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 * @param modifierList the modifier list.
 	 * @return the normalized tag list.
 	 */
-	private static NBTTagList sortModifierList(List<NBTTagCompound> modifierList) {
-		NBTTagList attribs = new NBTTagList();
+	private static ListTag sortModifierList(List<CompoundTag> modifierList) {
+		ListTag attribs = new ListTag();
 
 		modifierList.sort(SpellRing::compareModifierCompounds);
-		for (NBTTagCompound modifierCompound : modifierList) {
-			attribs.appendTag(modifierCompound);
+		for (CompoundTag modifierCompound : modifierList) {
+			attribs.add(modifierCompound);
 		}
 
 		return attribs;
 	}
 
-	private static int compareModifierCompounds(NBTTagCompound nbt1, NBTTagCompound nbt2) {
-		int op1 = nbt1.getInteger("operation");
-		int op2 = nbt2.getInteger("operation");
+	private static int compareModifierCompounds(CompoundTag nbt1, CompoundTag nbt2) {
+		int op1 = nbt1.getInt("operation");
+		int op2 = nbt2.getInt("operation");
 
 		if (op1 != op2)
 			return (op1 - op2) > 0 ? 1 : -1;
@@ -216,27 +211,23 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	/**
 	 * Will run the spellData from this ring and down to it's children including rendering.
 	 *
-	 * @param world
 	 * @param data                 The SpellData object.
-	 * @param makeSpellIndependant This field will make the spell run with another unique id so it doesn't
+	 * @param makeSpellIndependant Whether to leave the given data as it is, and work on a copy.
 	 */
-	public void runSpellRing(@Nonnull World world, SpellData data, boolean makeSpellIndependant) {
-		if (module == null)
-			return;
+	public void runSpellRing(Level world, SpellData data, boolean makeSpellIndependant) {
+		run(world, makeSpellIndependant ? data.copy() : data, false);
+	}
 
-		SpellRing modifRing = makeSpellIndependant ? changeUUID() : this;
-		SpellData modifData = makeSpellIndependant ? data.copy() : data;
+	/** Runs a lingering spell for another tick. Nothing in the chain starts to linger again. */
+	public void continueSpellRing(Level world, SpellData data) {
+		run(world, data, true);
+	}
 
-		if (modifData.getCaster(world) != null)
-			modifData.processCastTimeModifiers(modifData.getCaster(world), modifRing);
-
-		boolean success = module.castSpell(world, modifData, modifRing);
-
-		if (success && module.shouldRunChildren()) {
-			if (getChildRing() != null) {
-				getChildRing().runSpellRing(world, modifData, makeSpellIndependant);
-			}
-		}
+	private void run(Level world, SpellData data, boolean lingers) {
+		if (module == null) return;
+		Entity caster = data.getCaster(world);
+		if (caster != null) data.processCastTimeModifiers(caster, this);
+		if (module.castSpell(world, data, this, lingers) && module.shouldRunChildren() && childRing != null) childRing.run(world, data, lingers);
 	}
 
 	/**
@@ -252,19 +243,16 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 
 		AttributeRange range = module.getAttributeRanges().get(attribute);
 
-		return MathHelper.clamp(current, range.min, range.max);
+		return Mth.clamp(current, range.min, range.max);
 	}
 
 	//TODO: orb holders
-	public boolean taxCaster(@Nonnull World world, SpellData data, double multiplier, boolean failSound) {
+	public boolean taxCaster(Level world, SpellData data, double multiplier, boolean failSound) {
 		if(data.getData(SpellData.DefaultKeys.CASTER) == null) return true;
 
-		Entity caster = world.getEntityByID(data.getData(SpellData.DefaultKeys.CASTER));
-
-		if(caster == null) {
-			Wizardry.LOGGER.warn("Caster was null!");
-			return true;
-		}
+		// Nobody is left to pay when the caster has logged out or died.
+		Entity caster = data.getCaster(world);
+		if (caster == null) return false;
 
 		IManaCapability cap = ManaCapabilityProvider.getCap(caster);
 		if (cap == null) return false;
@@ -274,7 +262,7 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 
 		boolean fail = false;
 
-		try (ManaManager.CapManagerBuilder mgr = ManaManager.forObject(cap)) {
+		try (ManaManager.CapManagerBuilder mgr = ManaManager.forObject(caster)) {
 			if (mgr.getMana() < manaDrain) fail = true;
 
 			mgr.removeMana(manaDrain);
@@ -283,15 +271,15 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 
 		if (fail && failSound) {
 
-			Vec3d origin = data.getOriginWithFallback(world);
+			Vec3 origin = data.getOriginWithFallback(world);
 			if (origin != null)
-				world.playSound(null, new BlockPos(origin), ModSounds.SPELL_FAIL, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f);
+				world.playSound(null, BlockPos.containing(origin), ModSounds.SPELL_FAIL, SoundSource.NEUTRAL, 1f, 1f);
 		}
 
 		return !fail;
 	}
 
-	public boolean taxCaster(@Nonnull World world, SpellData data, boolean failSound) {
+	public boolean taxCaster(Level world, SpellData data, boolean failSound) {
 		return taxCaster(world, data, 1, failSound);
 	}
 
@@ -302,11 +290,11 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 		return false;
 	}
 
-//	public final float getCapeReduction(EntityLivingBase caster) {
+//	public final float getCapeReduction(LivingEntity caster) {
 //		ItemStack stack = BaublesSupport.getItem(caster, ModItems.CAPE);
 //		if (stack != ItemStack.EMPTY) {
 //			float time = NBTHelper.getInt(stack, "maxTick", 0);
-//			return (float) MathHelper.clamp(1 - (time / 1000000.0), 0.25, 1);
+//			return (float) Mth.clamp(1 - (time / 1000000.0), 0.25, 1);
 //		}
 //		return 1;
 //	}
@@ -335,14 +323,14 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 * @param data      The data of the spell being cast, used to get caster-specific modifiers.
 	 * @return The {@code double} potency of a modifier.
 	 */
-	public final float getAttributeValue(World world, Attribute attribute, SpellData data) {
+	public final float getAttributeValue(Level world, Attribute attribute, SpellData data) {
 		if (module == null) return 0;
 
 		float current = FixedPointUtils.getDoubleFromNBT(informationTag, attribute.getNbtName());
 
 		AttributeRange range = module.getAttributeRanges().get(attribute);
 
-		current = MathHelper.clamp(current, range.min, range.max);
+		current = Mth.clamp(current, range.min, range.max);
 		current = data.getCastTimeValue(attribute, current);
 		current *= getPlayerBurnoutMultiplier(world, data);
 		current *= getPowerMultiplier();
@@ -403,18 +391,13 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 		return parentRing;
 	}
 
-	public SpellRing changeUUID() {
-		uniqueID = UUID.randomUUID();
-		return this;
-	}
-
 	/**
 	 * Sets a child ring.<br/>
 	 * <b>NOTE</b>: Called only by {@link SpellBuilder}.
 	 *
 	 * @param childRing the child ring.
 	 */
-	void setChildRing(@Nonnull SpellRing childRing) {
+	void setChildRing(SpellRing childRing) {
 		this.childRing = childRing;
 	}
 
@@ -433,7 +416,6 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 		this.parentRing = parentRing;
 	}
 
-	@Nonnull
 	public Color getPrimaryColor() {
 		return primaryColor;
 	}
@@ -443,7 +425,6 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 *
 	 * @return the override handler of the spell chain.
 	 */
-	@Nonnull
 	public synchronized ModuleOverrideHandler getOverrideHandler() {
 		if (lazy_overrideHandler == null) {
 			if (parentRing != null)
@@ -456,7 +437,6 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 		return lazy_overrideHandler;
 	}
 
-	@Nonnull
 	public Color getSecondaryColor() {
 		return secondaryColor;
 	}
@@ -467,7 +447,7 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 *
 	 * @param module the module to set
 	 */
-	void setModule(@Nonnull ModuleInstance module) {
+	void setModule(ModuleInstance module) {
 		this.module = module;
 
 		setPrimaryColor(module.getPrimaryColor());
@@ -504,7 +484,7 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 *
 	 * @param primaryColor the primary color to set
 	 */
-	void setPrimaryColor(@Nonnull Color primaryColor) {
+	void setPrimaryColor(Color primaryColor) {
 		this.primaryColor = primaryColor;
 		updateColorChain();
 	}
@@ -515,7 +495,7 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 *
 	 * @param secondaryColor
 	 */
-	void setSecondaryColor(@Nonnull Color secondaryColor) {
+	void setSecondaryColor(Color secondaryColor) {
 		this.secondaryColor = secondaryColor;
 	}
 
@@ -572,7 +552,7 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 		return (int) FixedPointUtils.getDoubleFromNBT(informationTag, AttributeRegistry.CHARGEUP.getNbtName());
 	}
 
-	public int getCooldownTime(@Nullable World world, @Nullable SpellData data) {
+	public int getCooldownTime(@Nullable Level world, @Nullable SpellData data) {
 		if (module != null && data != null && world != null && module.getModuleClass() instanceof IOverrideCooldown)
 			return ((IOverrideCooldown) module.getModuleClass()).getNewCooldown(world, data, this);
 
@@ -584,7 +564,7 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 		return module != null ? module.getReadableName() : null;
 	}
 
-	public NBTTagCompound getInformationTag() {
+	public CompoundTag getInformationTag() {
 		return informationTag;
 	}
 
@@ -610,23 +590,25 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 *
 	 * @return The INVERTED burnout multiplier.
 	 */
-	public double getPlayerBurnoutMultiplier(World world, SpellData data) {
+	public double getPlayerBurnoutMultiplier(Level world, SpellData data) {
 		Entity caster = data.getCaster(world);
-		if (caster == null || caster instanceof EntityLivingBase && BaublesSupport.getItem((EntityLivingBase) caster, ModItems.CREATIVE_HALO, ModItems.FAKE_HALO, ModItems.REAL_HALO).isEmpty())
+		if (caster == null || caster instanceof LivingEntity && !BaublesSupport.hasHalo((LivingEntity) caster))
 			return 1;
 
-		double multiplier = ManaManager.getBurnout(caster) / ManaManager.getMaxBurnout(caster);
+		IManaCapability cap = ManaCapabilityProvider.getCap(caster);
+		if (cap == null || cap.getMaxBurnout() <= 0) return 1;
+		double multiplier = cap.getBurnout() / cap.getMaxBurnout();
 		double burnoutLimit = 0.5; //TODO: Probably put this into config, limit to [0, 1)
 		return Math.min(1, 1 - (multiplier - burnoutLimit) / (1 - burnoutLimit));
 	}
 
-	@Nonnull
-	public UUID getUniqueID() {
+	public synchronized UUID getUUID() {
+		if (uniqueID == null) uniqueID = UUID.randomUUID();
 		return uniqueID;
 	}
 
 	@Override
-	public NBTTagCompound serializeNBT() {
+	public CompoundTag serializeNBT() {
 		if (serializedTag == null) {
 			serializedTag = internalSerializeNBT();
 		}
@@ -638,55 +620,56 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 	 *
 	 * @return the serialized tag.
 	 */
-	private NBTTagCompound internalSerializeNBT() {
-		NBTTagCompound compound = new NBTTagCompound();
+	private CompoundTag internalSerializeNBT() {
+		CompoundTag compound = new CompoundTag();
 
 		if (!compileTimeModifiers.isEmpty()) {
 			// Retrieve all modifier compounds
-			ArrayList<NBTTagCompound> modifierList = new ArrayList<>(compileTimeModifiers.size());
+			ArrayList<CompoundTag> modifierList = new ArrayList<>(compileTimeModifiers.size());
 			compileTimeModifiers.forEach((op, modifier) -> {
-				NBTTagCompound modifierCompound = new NBTTagCompound();
+				CompoundTag modifierCompound = new CompoundTag();
 
-				modifierCompound.setInteger("operation", modifier.getOperation().ordinal());
-				modifierCompound.setString("attribute", modifier.getAttribute().getNbtName());
+				modifierCompound.putInt("operation", modifier.getOperation().ordinal());
+				modifierCompound.putString("attribute", modifier.getAttribute().getNbtName());
 				FixedPointUtils.setFixedToNBT(modifierCompound, "modifier", modifier.getModifierFixed());
 				modifierList.add(modifierCompound);
 			});
 
 			// Sort and store them
-			NBTTagList attribs = sortModifierList(modifierList);
-			compound.setTag("modifiers", attribs);
+			ListTag attribs = sortModifierList(modifierList);
+			compound.put("modifiers", attribs);
 		}
 
-		compound.setTag("extra", informationTag);
-		compound.setString("primary_color", String.valueOf(primaryColor.getRGB()));
-		compound.setString("secondary_color", String.valueOf(secondaryColor.getRGB()));
+		compound.put("extra", informationTag);
+		compound.putString("primary_color", String.valueOf(primaryColor.getRGB()));
+		compound.putString("secondary_color", String.valueOf(secondaryColor.getRGB()));
 
-		if (childRing != null) compound.setTag("child_ring", this.childRing.serializeNBT());
-		if (module != null) compound.setString("module", module.getNBTKey());
+		if (childRing != null) compound.put("child_ring", this.childRing.serializeNBT());
+		if (module != null) compound.putString("module", module.getNBTKey());
 
-		compound.setString("uuid", uniqueID.toString());
+		compound.putString("uuid", getUUID().toString());
 
 		return compound;
 	}
 
 	@Override
-	public void deserializeNBT(NBTTagCompound nbt) {
+	public void deserializeNBT(CompoundTag nbt) {
 		// NOTE: Don't store nbt argument to serializedNBT. This one must be generated only by serializeNBT()
 
-		if (nbt.hasKey("module")) this.module = ModuleInstance.deserialize(nbt.getString("module"));
-		if (nbt.hasKey("extra")) informationTag = sortInformationTag(nbt.getCompoundTag("extra"));
-		if (nbt.hasKey("primary_color")) primaryColor = Color.decode(nbt.getString("primary_color"));
-		if (nbt.hasKey("secondary_color")) secondaryColor = Color.decode(nbt.getString("secondary_color"));
+		if (nbt.contains("module")) this.module = ModuleInstance.deserialize(nbt.getString("module"));
+		if (nbt.contains("extra")) informationTag = sortInformationTag(nbt.getCompound("extra"));
+		if (nbt.contains("primary_color")) primaryColor = readColor(nbt, "primary_color");
+		if (nbt.contains("secondary_color")) secondaryColor = readColor(nbt, "secondary_color");
 
-		if (nbt.hasKey("modifiers")) {
+		if (nbt.contains("modifiers")) {
 			compileTimeModifiers.clear();
-			for (NBTBase base : nbt.getTagList("modifiers", Constants.NBT.TAG_COMPOUND)) {
-				if (base instanceof NBTTagCompound) {
-					NBTTagCompound modifierCompound = (NBTTagCompound) base;
-					if (modifierCompound.hasKey("operation") && modifierCompound.hasKey("attribute") && modifierCompound.hasKey("modifier")) {
-						Operation operation = Operation.values()[modifierCompound.getInteger("operation") % Operation.values().length];
+			for (Tag base : nbt.getList("modifiers", Tag.TAG_COMPOUND)) {
+				if (base instanceof CompoundTag) {
+					CompoundTag modifierCompound = (CompoundTag) base;
+					if (modifierCompound.contains("operation") && modifierCompound.contains("attribute") && modifierCompound.contains("modifier")) {
+						Operation operation = Operation.values()[Math.floorMod(modifierCompound.getInt("operation"), Operation.values().length)];
 						Attribute attribute = AttributeRegistry.getAttributeFromName(modifierCompound.getString("attribute"));
+						if (attribute == null) continue;
 
 						float modifierFixed = FixedPointUtils.getFixedFromNBT(modifierCompound, "modifier");
 						compileTimeModifiers.put(operation, new AttributeModifierSpellRing(attribute, modifierFixed, operation));
@@ -695,27 +678,27 @@ public class SpellRing implements INBTSerializable<NBTTagCompound> {
 			}
 		}
 
-		if (nbt.hasKey("child_ring")) {
-			SpellRing childRing = deserializeRing(nbt.getCompoundTag("child_ring"));
+		if (nbt.contains("child_ring")) {
+			SpellRing childRing = deserializeRing(nbt.getCompound("child_ring"));
 			childRing.setParentRing(this);
 			setChildRing(childRing);
 		}
 
-		if (nbt.hasKey("uuid")) uniqueID = UUID.fromString(nbt.getString("uuid"));
-
+		if (nbt.contains("uuid")) {
+			try {
+				uniqueID = UUID.fromString(nbt.getString("uuid"));
+			} catch (IllegalArgumentException e) {
+				uniqueID = null;
+			}
+		}
 	}
 
-	@Override
-	public boolean equals(Object o) {
-		if (this == o) return true;
-		if (o == null || getClass() != o.getClass()) return false;
-		SpellRing ring = (SpellRing) o;
-		return Objects.equals(uniqueID, ring.uniqueID);
-	}
-
-	@Override
-	public int hashCode() {
-		return Objects.hash(uniqueID);
+	private static Color readColor(CompoundTag nbt, String key) {
+		try {
+			return Color.decode(nbt.getString(key));
+		} catch (NumberFormatException e) {
+			return Color.WHITE;
+		}
 	}
 
 	////////////////////

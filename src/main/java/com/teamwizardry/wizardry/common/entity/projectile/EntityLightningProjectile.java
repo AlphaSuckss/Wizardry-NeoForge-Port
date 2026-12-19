@@ -1,174 +1,116 @@
 package com.teamwizardry.wizardry.common.entity.projectile;
 
-import com.teamwizardry.librarianlib.features.math.interpolate.StaticInterp;
-import com.teamwizardry.librarianlib.features.particle.ParticleBuilder;
-import com.teamwizardry.librarianlib.features.particle.ParticleSpawner;
-import com.teamwizardry.librarianlib.features.particle.functions.InterpColorHSV;
-import com.teamwizardry.librarianlib.features.utilities.client.ClientRunnable;
+import org.jetbrains.annotations.Nullable;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.NBTConstants;
 import com.teamwizardry.wizardry.api.spell.SpellData;
 import com.teamwizardry.wizardry.api.spell.SpellRing;
-import com.teamwizardry.wizardry.api.spell.attribute.AttributeRange;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry;
 import com.teamwizardry.wizardry.api.util.PosUtils;
 import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.api.util.RandUtilSeed;
 import com.teamwizardry.wizardry.api.util.interp.InterpScale;
 import com.teamwizardry.wizardry.common.module.effects.lightning.ModuleEffectLightning;
-import net.minecraft.entity.Entity;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.datasync.DataParameter;
-import net.minecraft.network.datasync.DataSerializers;
-import net.minecraft.network.datasync.EntityDataManager;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import com.teamwizardry.wizardry.init.ModEntities;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.StaticInterp;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleBuilder;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleSpawner;
+import com.teamwizardry.wizardry.lib.features.particle.functions.InterpColorHSV;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
-import javax.annotation.Nonnull;
-
-import static com.teamwizardry.wizardry.api.spell.SpellData.DefaultKeys.LOOK;
-
+/** A projectile that throws lightning around it as it flies. */
 public class EntityLightningProjectile extends EntitySpellProjectile {
-	public static final DataParameter<NBTTagCompound> CHILD_RING = EntityDataManager.createKey(EntityLightningProjectile.class, DataSerializers.COMPOUND_TAG);
+	private CompoundTag childRing = new CompoundTag();
+	@Nullable
+	private SpellRing child;
 
-	public EntityLightningProjectile(World world) {
-		super(world);
+	public EntityLightningProjectile(EntityType<? extends EntityLightningProjectile> type, Level level) {
+		super(type, level);
+	}
+
+	public EntityLightningProjectile(Level level, SpellRing spellRing, SpellRing childRing, SpellData spellData, float dist, float speed, float gravity) {
+		super(ModEntities.LIGHTNING_PROJECTILE, level, spellRing, spellData, dist, speed, gravity, true);
+		this.childRing = childRing.serializeNBT();
+	}
+
+	private SpellRing getChild() {
+		if (child == null) child = SpellRing.deserializeRing(childRing);
+		return child;
 	}
 
 	@Override
-	protected void entityInit() {
-		super.entityInit();
-		this.getDataManager().register(CHILD_RING, new NBTTagCompound());
-	}
-
-	public EntityLightningProjectile(World world, SpellRing spellRing, SpellRing childRing, SpellData spellData, float dist, float speed, float gravity) {
-		super(world, spellRing, spellData, dist, speed, gravity, true);
-		setChildRing(childRing);
-	}
-
-	protected SpellRing getChildRing() {
-		NBTTagCompound compound = getDataManager().get(CHILD_RING);
-		return SpellRing.deserializeRing(compound);
-	}
-
-	protected void setChildRing(SpellRing ring) {
-		getDataManager().set(CHILD_RING, ring.serializeNBT());
-		getDataManager().setDirty(CHILD_RING);
-	}
-
-	@Override
-	public void onUpdate() {
-		super.onUpdate();
-		if (isDead) return;
-
+	public void tick() {
+		super.tick();
+		if (isRemoved() || level().isClientSide || childRing.isEmpty()) return;
 		SpellData data = getSpellData();
-		SpellRing spellRing = getSpellRing();
-		SpellRing childRing = getChildRing();
+		SpellRing ring = getChild();
+		Vec3 look = data.getData(SpellData.DefaultKeys.LOOK);
+		if (ring.getModule() == null || look == null) return;
 
-		double range = childRing.getAttributeValue(world, AttributeRegistry.RANGE, data);
-		double potency = childRing.getAttributeValue(world, AttributeRegistry.POTENCY, data);
-		double duration = childRing.getAttributeValue(world, AttributeRegistry.DURATION, data);
-		double maxPotency = childRing.getModule() != null ? childRing.getModule().getAttributeRanges().get(AttributeRegistry.POTENCY).max : 0;
+		double range = ring.getAttributeValue(level(), AttributeRegistry.RANGE, data);
+		double potency = ring.getAttributeValue(level(), AttributeRegistry.POTENCY, data);
+		double duration = ring.getAttributeValue(level(), AttributeRegistry.DURATION, data);
+		double maxPotency = ring.getModule().getAttributeRanges().get(AttributeRegistry.POTENCY).max;
 
-		if (data == null || spellRing == null) {
-			setDead();
-			world.removeEntity(this);
-			return;
-		}
+		RandUtilSeed rand = new RandUtilSeed(RandUtil.nextLong(100, 100000));
+		float pitch = (float) (180 * Math.acos(2 * rand.nextFloat() - 1) / Math.PI);
+		float yaw = (float) (2 * Math.PI * rand.nextFloat());
+		Vec3 to = look.xRot(pitch).yRot(yaw).normalize().scale(rand.nextDouble(maxPotency * 5) < potency ? range : 0.5).add(position());
+		ModuleEffectLightning.doLightning(rand.nextLong(100, 100000), level(), data.getCaster(level()), position(), to, range, potency, duration);
+	}
 
-		if (world.isRemote) {
-			ClientRunnable.run(new ClientRunnable() {
-				@Override
-				@SideOnly(Side.CLIENT)
-				public void runIfClient() {
-
-					ParticleBuilder glitter = new ParticleBuilder(10);
-					glitter.setRender(new ResourceLocation(Wizardry.MODID, NBTConstants.MISC.SPARKLE_BLURRED));
-					glitter.enableMotionCalculation();
-					glitter.setCollision(true);
-					glitter.setCanBounce(true);
-					glitter.setColorFunction(new InterpColorHSV(spellRing.getPrimaryColor(), spellRing.getSecondaryColor()));
-					ParticleSpawner.spawn(glitter, world, new StaticInterp<>(getPositionVector().add(new Vec3d(motionX, motionY, motionZ))), 10, 0, (aFloat, particleBuilder) -> {
-						particleBuilder.setScaleFunction(new InterpScale((float) RandUtil.nextDouble(0.3, 0.8), 0));
-						particleBuilder.setLifetime(RandUtil.nextInt(30, 40));
-						particleBuilder.setMotion(new Vec3d(
-								RandUtil.nextDouble(-0.01, 0.01),
-								RandUtil.nextDouble(-0.01, 0.01),
-								RandUtil.nextDouble(-0.01, 0.01)));
-						particleBuilder.setAcceleration(new Vec3d(0, RandUtil.nextDouble(0.0005, 0.003), 0));
-					});
-
-					glitter.disableMotionCalculation();
-					glitter.setMotion(Vec3d.ZERO);
-					ParticleSpawner.spawn(glitter, world, new StaticInterp<>(getPositionVector()), 2, 0, (aFloat, particleBuilder) -> {
-						particleBuilder.setScaleFunction(new InterpScale(RandUtil.nextFloat(2f, 3), 0));
-						particleBuilder.setLifetime(RandUtil.nextInt(5, 10));
-					});
-				}
-			});
-		} else {
-			Vec3d dir = data.getData(LOOK);
-			if (dir == null) return;
-
-			RandUtilSeed rand = new RandUtilSeed(RandUtil.nextLong(100, 100000));
-
-			float u = rand.nextFloat();
-			float v = rand.nextFloat();
-			float pitch = (float) (180 * Math.acos(2 * u - 1) / Math.PI);
-			float yaw = (float) (2 * Math.PI * v);
-
-			Vec3d to = dir.rotatePitch(pitch).rotateYaw(yaw).normalize().scale(rand.nextDouble(maxPotency * 5) < potency ? range : 1.0 / 2.0).add(getPositionVector());
-
-			ModuleEffectLightning.doLightning(rand.nextLong(100, 100000), world, data.getCaster(world), getPositionVector(), to, range, potency, duration);
-		}
+	@Override
+	protected void tickParticles(SpellRing spellRing, SpellData spellData) {
+		ParticleBuilder glitter = new ParticleBuilder(10);
+		glitter.setRender(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
+		glitter.enableMotionCalculation();
+		glitter.setCollision(true);
+		glitter.setCanBounce(true);
+		glitter.setColorFunction(new InterpColorHSV(spellRing.getPrimaryColor(), spellRing.getSecondaryColor()));
+		ParticleSpawner.spawn(glitter, level(), new StaticInterp<>(position().add(getDeltaMovement())), 10, 0, (i, build) -> {
+			build.setScaleFunction(new InterpScale((float) RandUtil.nextDouble(0.3, 0.8), 0));
+			build.setLifetime(RandUtil.nextInt(30, 40));
+			build.setMotion(new Vec3(RandUtil.nextDouble(-0.01, 0.01), RandUtil.nextDouble(-0.01, 0.01), RandUtil.nextDouble(-0.01, 0.01)));
+			build.setAcceleration(new Vec3(0, RandUtil.nextDouble(0.0005, 0.003), 0));
+		});
+		glitter.disableMotionCalculation();
+		glitter.setMotion(Vec3.ZERO);
+		ParticleSpawner.spawn(glitter, level(), new StaticInterp<>(position()), 2, 0, (i, build) -> {
+			build.setScaleFunction(new InterpScale(RandUtil.nextFloat(2f, 3), 0));
+			build.setLifetime(RandUtil.nextInt(5, 10));
+		});
 	}
 
 	@Override
 	protected void goBoom(SpellRing spellRing, SpellData data) {
-		SpellRing childRing = getChildRing();
-		if (childRing == null || childRing.getModule() == null) {
-			return;
+		SpellRing ring = getChild();
+		if (ring.getModule() != null) {
+			double range = ring.getAttributeValue(level(), AttributeRegistry.RANGE, data);
+			double potency = ring.getAttributeValue(level(), AttributeRegistry.POTENCY, data);
+			double duration = ring.getAttributeValue(level(), AttributeRegistry.DURATION, data);
+			int step = Math.max(1, (int) ring.getModule().getAttributeRanges().get(AttributeRegistry.POTENCY).min >> 2);
+			for (int i = 0; i < potency; i += step) {
+				RandUtilSeed rand = new RandUtilSeed(RandUtil.nextLong(100, 100000));
+				Vec3 to = PosUtils.vecFromRotations(rand.nextFloat(0, 180), rand.nextFloat(0, 360)).scale(range).add(position());
+				ModuleEffectLightning.doLightning(rand.nextLong(100, 100000), level(), data.getCaster(level()), position(), to, range, potency, duration);
+			}
 		}
-
-		double range = childRing.getAttributeValue(world, AttributeRegistry.RANGE, data);
-		double potency = childRing.getAttributeValue(world, AttributeRegistry.POTENCY, data);
-		double duration = childRing.getAttributeValue(world, AttributeRegistry.DURATION, data);
-		AttributeRange potencyRange = childRing.getModule().getAttributeRanges().get(AttributeRegistry.POTENCY);
-		Vec3d origin = this.getPositionVector();
-		Entity caster = data.getCaster(world);
-
-		for (int i = 0; i < potency; i += ((int) potencyRange.min >> 2)) {
-			RandUtilSeed rand = new RandUtilSeed(RandUtil.nextLong(100, 100000));
-			Vec3d dir = PosUtils.vecFromRotations(rand.nextFloat(0, 180), rand.nextFloat(0, 360));
-			Vec3d pos = dir.scale(range).add(origin);
-
-			ModuleEffectLightning.doLightning(rand.nextLong(100, 100000), world, caster, origin, pos, range, potency, duration);
-		}
-
 		super.goBoom(spellRing, data);
 	}
 
 	@Override
-	public void readCustomNBT(@Nonnull NBTTagCompound compound) {
-		super.readCustomNBT(compound);
-
-		if (compound.hasKey("child_ring")) {
-			setChildRing(SpellRing.deserializeRing(compound.getCompoundTag("child_ring")));
-		}
+	protected void readAdditionalSaveData(CompoundTag compound) {
+		super.readAdditionalSaveData(compound);
+		childRing = compound.getCompound("child_ring");
+		child = null;
 	}
 
 	@Override
-	public void writeCustomNBT(@Nonnull NBTTagCompound compound) {
-		super.writeCustomNBT(compound);
-
-		// Stupid Wawla, refusing to fix their problems...
-		// https://github.com/micdoodle8/Galacticraft/commit/543e6afad64e51b02252a07489d0832fb93faa8d
-		// https://github.com/Darkhax-Minecraft/WAWLA/issues/75
-		if (world.isRemote) return;
-
-		compound.setTag("child_ring", getChildRing().serializeNBT());
+	protected void addAdditionalSaveData(CompoundTag compound) {
+		super.addAdditionalSaveData(compound);
+		compound.put("child_ring", childRing);
 	}
 }

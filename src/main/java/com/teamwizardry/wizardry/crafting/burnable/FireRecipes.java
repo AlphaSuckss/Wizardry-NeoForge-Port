@@ -1,72 +1,42 @@
 package com.teamwizardry.wizardry.crafting.burnable;
 
-import com.teamwizardry.librarianlib.core.LibrarianLib;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.mojang.serialization.DynamicOps;
 import com.teamwizardry.wizardry.Wizardry;
-import net.minecraft.item.crafting.Ingredient;
-import net.minecraftforge.fml.common.Loader;
-import net.minecraftforge.fml.common.ModContainer;
-import org.apache.commons.io.FileUtils;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
+import net.minecraft.util.GsonHelper;
+import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
-import static com.teamwizardry.wizardry.crafting.mana.ManaRecipes.getResourceListing;
+/** Loads what fire turns items into from data packs, at data/(namespace)/fire_recipes. */
+public class FireRecipes extends SimpleJsonResourceReloadListener {
+	public static final Map<Ingredient, FireRecipe> RECIPES = new LinkedHashMap<>();
 
-public class FireRecipes {
-	public static final FireRecipes INSTANCE = new FireRecipes();
-
-	public static final HashMap<Ingredient, FireRecipe> RECIPES = new HashMap<>();
-
-	public void loadRecipes(File directory) {
-		FireRecipeLoader.INSTANCE.setDirectory(directory);
-		FireRecipeLoader.INSTANCE.processRecipes(RECIPES);
+	public FireRecipes() {
+		super(new Gson(), "fire_recipes");
 	}
 
-	public void copyMissingRecipes(File directory) {
-		for (String recipeName : getResourceListing(Wizardry.MODID, "fire_recipes")) {
-			if (recipeName.isEmpty()) continue;
-
-			File file = new File(directory, recipeName);
-			if (file.exists()) continue;
-
-			InputStream stream = LibrarianLib.PROXY.getResource(Wizardry.MODID, "fire_recipes/" + recipeName);
-			if (stream == null) {
-				Wizardry.LOGGER.fatal("    > SOMETHING WENT WRONG! Could not read recipe " + recipeName + " from mod jar! Report this to the devs on Github!");
-				continue;
-			}
-
+	@Override
+	protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
+		RECIPES.clear();
+		files.forEach((id, element) -> {
 			try {
-				FileUtils.copyInputStreamToFile(stream, file);
-				Wizardry.LOGGER.info("    > Fire recipe " + recipeName + " copied successfully from mod jar.");
-			} catch (IOException e) {
-				e.printStackTrace();
+				JsonObject json = GsonHelper.convertToJsonObject(element, "recipe");
+				DynamicOps<JsonElement> ops = makeConditionalOps();
+				RECIPES.put(Ingredient.CODEC_NONEMPTY.parse(ops, json.get("input")).getOrThrow(),
+						new FireRecipe(ItemStack.STRICT_CODEC.parse(ops, json.get("output")).getOrThrow(), GsonHelper.getAsInt(json, "duration", 200)));
+			} catch (RuntimeException e) {
+				Wizardry.LOGGER.error("Could not load the fire recipe {}", id, e);
 			}
-		}
-	}
-	
-	public void copyAllRecipes(File directory)
-	{
-		Map<String, ModContainer> modList = Loader.instance().getIndexedModList();
-		for (Map.Entry<String, ModContainer> entry : modList.entrySet() ) {
-			for (String recipeName : getResourceListing(entry.getKey(), "fire_recipes")) {
-				if (recipeName.isEmpty()) continue;
-	
-				InputStream stream = LibrarianLib.PROXY.getResource(entry.getKey(), "fire_recipes/" + recipeName);
-				if (stream == null) {
-					Wizardry.LOGGER.fatal("    > SOMETHING WENT WRONG! Could not read recipe " + recipeName + " from mod jar of '" + entry.getKey() + "'! Report this to the devs on Github!");
-					continue;
-				}
-				
-				try {
-					FileUtils.copyInputStreamToFile(stream, new File(directory, recipeName));
-					Wizardry.LOGGER.info("    > Fire recipe " + recipeName + " copied successfully from mod jar.");
-				} catch (IOException e) {
-					e.printStackTrace();
-				}
-			}
-		}
+		});
+		Wizardry.LOGGER.info("Loaded {} fire recipes", RECIPES.size());
 	}
 }

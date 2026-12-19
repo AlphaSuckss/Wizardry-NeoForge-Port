@@ -1,73 +1,58 @@
 package com.teamwizardry.wizardry.client.render.entity;
 
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.minecraft.world.entity.Entity;
+import java.util.ArrayList;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.entity.fairy.FairyData;
 import com.teamwizardry.wizardry.common.entity.EntityFairy;
+import com.teamwizardry.wizardry.lib.gl.GlStateManager;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.ModelBase;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.entity.RenderLiving;
-import net.minecraft.client.renderer.entity.RenderManager;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.Vec3d;
-import net.minecraftforge.client.event.RenderWorldLastEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.relauncher.Side;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-import javax.annotation.Nonnull;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * Created by Demoniaque on 8/25/2016.
- */
-@Mod.EventBusSubscriber(Side.CLIENT)
-public class RenderFairy extends RenderLiving<EntityFairy> {
+@EventBusSubscriber(modid = Wizardry.MODID, value = Dist.CLIENT)
+public final class RenderFairy {
+	private static final List<EntityFairy> FAIRIES = new ArrayList<>();
 
-	public RenderFairy(RenderManager renderManager, ModelBase modelBase) {
-		super(renderManager, modelBase, 0.0f);
+	private RenderFairy() {
 	}
 
-	@Override
-	public boolean canRenderName(EntityFairy entity) {
-		return false;
-	}
-
-	@Override
-	protected ResourceLocation getEntityTexture(@Nonnull EntityFairy entity) {
-		return null;
+	/** Looking for them in every frame would take longer than drawing them. */
+	@SubscribeEvent
+	public static void findFairies(ClientTickEvent.Post event) {
+		FAIRIES.clear();
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level != null) for (Entity entity : mc.level.entitiesForRendering()) if (entity instanceof EntityFairy fairy) FAIRIES.add(fairy);
 	}
 
 	@SubscribeEvent
-	public static void renderFairy(RenderWorldLastEvent event) {
-		if (Minecraft.getMinecraft().world == null || Minecraft.getMinecraft().player == null) return;
-
-		GlStateManager.pushMatrix();
-
-		List<EntityFairy> fairies = Minecraft.getMinecraft().world.getEntitiesWithinAABB(EntityFairy.class, Minecraft.getMinecraft().player.getEntityBoundingBox().grow(Minecraft.getMinecraft().gameSettings.renderDistanceChunks * 16));
-		fairies.sort(Comparator.comparingDouble(o -> o.getDistanceSq(Minecraft.getMinecraft().player)));
-		Collections.reverse(fairies);
-
-		for (EntityFairy fairy : fairies) {
-			if (fairy.isInvisible() || fairy.isDead) continue;
-
-			FairyData dataFairy = fairy.getDataFairy();
-			if (dataFairy == null) return;
-
-			dataFairy.render(
-					fairy.world,
-					new Vec3d(fairy.posX, fairy.posY + (dataFairy.isDepressed ? fairy.height : 0), fairy.posZ),
-					new Vec3d(fairy.lastTickPosX, fairy.lastTickPosY, fairy.lastTickPosZ),
-					event.getPartialTicks());
-		}
-
-		GlStateManager.popMatrix();
-	}
-
-	@Override
-	public void doRender(@NotNull EntityFairy entity, double x, double y, double z, float entityYaw, float partialTicks) {
-		super.doRender(entity, x, y, z, entityYaw, partialTicks);
+	public static void renderFairies(RenderLevelStageEvent event) {
+		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null) return;
+		Vec3 camera = event.getCamera().getPosition();
+		List<EntityFairy> fairies = new ArrayList<>();
+		for (EntityFairy fairy : FAIRIES) if (fairy.level() == mc.level && !fairy.isInvisible() && !fairy.isRemoved()) fairies.add(fairy);
+		if (fairies.isEmpty()) return;
+		fairies.sort(Comparator.comparingDouble((EntityFairy fairy) -> fairy.distanceToSqr(camera)).reversed());
+		float partialTicks = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+		GlStateManager.aroundCamera(event, () -> {
+			for (EntityFairy fairy : fairies) {
+				FairyData data = fairy.getDataFairy();
+				if (data == null) continue;
+				Vec3 pos = fairy.getPosition(partialTicks).add(0, data.isDepressed ? fairy.getBbHeight() : 0, 0);
+				data.render(fairy.level(), pos, pos.subtract(fairy.getDeltaMovement()), camera);
+			}
+		});
 	}
 }

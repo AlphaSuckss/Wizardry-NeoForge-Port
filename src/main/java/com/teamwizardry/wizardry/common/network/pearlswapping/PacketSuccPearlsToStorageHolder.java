@@ -1,26 +1,24 @@
 package com.teamwizardry.wizardry.common.network.pearlswapping;
 
-import com.teamwizardry.librarianlib.features.autoregister.PacketRegister;
-import com.teamwizardry.librarianlib.features.network.PacketBase;
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
 import com.teamwizardry.wizardry.api.item.pearlswapping.IPearlStorageHolder;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.ItemStack;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-import net.minecraftforge.fml.relauncher.Side;
-import org.jetbrains.annotations.NotNull;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import com.teamwizardry.wizardry.lib.features.network.MessageContext;
+import com.teamwizardry.wizardry.lib.features.network.PacketBase;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.api.distmarker.Dist;
 
-@PacketRegister(Side.SERVER)
 public class PacketSuccPearlsToStorageHolder extends PacketBase {
 
 	public PacketSuccPearlsToStorageHolder() {
 	}
 
 	@Override
-	public void handle(@NotNull MessageContext ctx) {
-		EntityPlayerMP player = ctx.getServerHandler().player;
+	public void handle(MessageContext ctx) {
+		ServerPlayer player = ctx.getServerHandler().player();
 
-		ItemStack stack = player.getHeldItemMainhand();
+		ItemStack stack = player.getMainHandItem();
 
 		if (stack.getItem() instanceof IPearlStorageHolder) {
 			IPearlStorageHolder holder = (IPearlStorageHolder) stack.getItem();
@@ -28,7 +26,7 @@ public class PacketSuccPearlsToStorageHolder extends PacketBase {
 
 			holder.succPearls(player);
 
-			PacketHandler.NETWORK.sendTo(new PacketUpdatePearlGUI(originalPearlCount, holder.getPearlCount(stack), null, stack.getTagCompound()), player);
+			PacketHandler.NETWORK.sendTo(new PacketUpdatePearlGUI(originalPearlCount, holder.getPearlCount(stack), null, NBTHelper.getNBT(stack)), player);
 		}
 	}
 }

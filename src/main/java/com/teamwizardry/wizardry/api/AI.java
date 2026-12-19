@@ -9,8 +9,7 @@ public class AI {
 
 	//public static AI INSTANCE = new AI();
 //
-	//@Nonnull
-	//private AIDataService dataService;
+	////private AIDataService dataService;
 //
 	//private AI() {
 	//	AIConfiguration configuration = new AIConfiguration("14c639a3b5d24a2fa4a3aa347f807536");

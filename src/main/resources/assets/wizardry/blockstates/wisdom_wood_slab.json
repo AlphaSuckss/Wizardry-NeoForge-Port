@@ -1,10 +1,13 @@
 {
-  "variants": {
-    "half=top": {
-      "model": "wizardry:wisdom_wood_slab_top"
-    },
-    "half=bottom": {
-      "model": "wizardry:wisdom_wood_slab_bottom"
-    }
-  }
+	"variants": {
+		"type=bottom": {
+			"model": "wizardry:block/wisdom_wood_slab"
+		},
+		"type=double": {
+			"model": "wizardry:block/wisdom_wood_planks"
+		},
+		"type=top": {
+			"model": "wizardry:block/wisdom_wood_slab_top"
+		}
+	}
 }

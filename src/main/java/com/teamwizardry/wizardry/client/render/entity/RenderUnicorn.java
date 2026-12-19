@@ -2,23 +2,19 @@ package com.teamwizardry.wizardry.client.render.entity;
 
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.common.entity.EntityUnicorn;
-import net.minecraft.client.model.ModelBase;
-import net.minecraft.client.renderer.entity.RenderLiving;
-import net.minecraft.client.renderer.entity.RenderManager;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.resources.ResourceLocation;
 
-import javax.annotation.Nonnull;
+public class RenderUnicorn extends MobRenderer<EntityUnicorn, ModelUnicorn> {
+	private static final ResourceLocation TEXTURE = Wizardry.location("textures/entity/unicorn.png");
 
-public class RenderUnicorn extends RenderLiving<EntityUnicorn> {
-
-	private static final ResourceLocation UNICORN_TEX_PATH = new ResourceLocation(Wizardry.MODID, "textures/entity/unicorn.png");
-
-	public RenderUnicorn(RenderManager renderManager, ModelBase modelBase) {
-		super(renderManager, modelBase, 0.75F);
+	public RenderUnicorn(EntityRendererProvider.Context context) {
+		super(context, new ModelUnicorn(), 0.75f);
 	}
 
 	@Override
-	protected ResourceLocation getEntityTexture(@Nonnull EntityUnicorn entity) {
-		return UNICORN_TEX_PATH;
+	public ResourceLocation getTextureLocation(EntityUnicorn entity) {
+		return TEXTURE;
 	}
 }

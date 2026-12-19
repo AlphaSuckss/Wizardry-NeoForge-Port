@@ -1,0 +1,21 @@
+{
+	"required": 9,
+	"consume": true,
+	"explode": true,
+	"harp": false,
+	"input": {
+		"tag": "c:gems/diamond"
+	},
+	"extraInputs": [
+		{
+			"item": "minecraft:soul_sand"
+		},
+		{
+			"item": "wizardry:devil_dust"
+		}
+	],
+	"output": {
+		"id": "wizardry:mana_battery",
+		"count": 1
+	}
+}

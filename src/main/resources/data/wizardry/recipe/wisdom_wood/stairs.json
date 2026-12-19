@@ -1,0 +1,18 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		"A  ",
+		"AA ",
+		"AAA"
+	],
+	"key": {
+		"A": {
+			"item": "wizardry:wisdom_wood_planks"
+		}
+	},
+	"result": {
+		"id": "wizardry:wisdom_wood_stairs",
+		"count": 8
+	}
+}

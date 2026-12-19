@@ -1,0 +1,436 @@
+{
+	"sources": [
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/alter_confession_0"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/alter_confession_1"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/alter_sacrament_0"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/alter_sacrament_1"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/cloud"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/crafting_plate/down"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/crafting_plate/plate"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/crafting_plate/side"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/crafting_plate/up"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/jar/cap"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/jar/lid"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/jar/side"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/mana_crystal"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/mana_crystal_ring"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/mana_magnet_down"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/mana_magnet_pearl"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/mana_magnet_side"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/mana_magnet_up"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/nacre_block"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/nacre_block_brick"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/pearl_holder/arms"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/pearl_holder/down"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/pearl_holder/side"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/pearl_holder/up"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/research_table/books"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/research_table/left_top"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/research_table/left_top_engraved"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/research_table/legs"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/research_table/right_top"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/research_table/right_top_engraved"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/research_table/scrolls"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/research_table/shelves"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/research_table/side"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/research_table/side_engraved"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/torikki_dirt"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/torikki_grass_side"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/torikki_grass_top"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/wisdom_leaves"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/wisdom_sapling"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/wisdom_wood_door_bottom"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/wisdom_wood_door_top"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/wisdom_wood_log"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/wisdom_wood_log_top"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/wisdom_wood_pigmented_planks"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/wisdom_wood_planks"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:blocks/wisdom_wood_trapdoor"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:empty"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:fluid/mana_flowing"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:fluid/mana_still"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:fluid/nacre_flowing"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:fluid/nacre_still"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/blackened_spirit"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/book"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/cape"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/devil_dust"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/empty"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/empty_jar"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/fairy"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/fairy_bell"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/fairy_dust"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/fairy_imbued_apple"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/fairy_jar"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/fairy_wings"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/glass_orb"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/halo"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/jam"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/magic_wand"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/magic_wand_overlay"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/orb_fill_10"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/orb_fill_100"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/orb_fill_20"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/orb_fill_30"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/orb_fill_40"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/orb_fill_50"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/orb_fill_60"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/orb_fill_70"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/orb_fill_80"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/orb_fill_90"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/pearl"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/pearl_belt"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/pearl_belt_slot_1"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/pearl_belt_slot_2"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/pearl_belt_slot_3"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/pearl_belt_slot_4"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/pearl_belt_slot_5"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/pearl_belt_slot_6"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/pearl_highlight"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/repulsion_bomb"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/ring_base"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/ring_for_pearl"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/ring_pearl"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/sky_dust"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/staff"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/staff_pearl"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/staff_pearl_highlight"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/syringe"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/syringe_blood"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/syringe_mana"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/syringe_steroid"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/unicorn_dagger_blade"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/unicorn_dagger_handle"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/unicorn_horn"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/vortex_bomb"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/wisdom_stick"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:items/wisdom_wood_door"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:particles/diamond"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:particles/smoke"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "wizardry:particles/sparkle_blurred"
+		}
+	]
+}

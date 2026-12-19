@@ -1,14 +1,15 @@
 package com.teamwizardry.wizardry.common.core.fairytasks;
 
+import java.util.Comparator;
 import com.teamwizardry.wizardry.api.StateGraph;
 import com.teamwizardry.wizardry.api.entity.fairy.fairytasks.FairyTask;
 import com.teamwizardry.wizardry.common.entity.EntityFairy;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -20,13 +21,14 @@ public class FairyTaskGrabItems extends FairyTask {
 					.run(fairy -> {
 						if (fairy.isMoving()) return false;
 
-						EntityItem farthestItem = getFarthestStack(fairy);
-						if (farthestItem == null || farthestItem.getDistanceSq(fairy) < 1) return false;
+						ItemEntity farthestItem = getFarthestStack(fairy);
+						if (farthestItem == null || farthestItem.distanceToSqr(fairy) < 1) return false;
 
 						if (isPriorityTaken(fairy)) {
-							fairy.setDataHeldItem(farthestItem.getItem());
-							fairy.world.removeEntity(farthestItem);
-						} else fairy.moveTo(farthestItem.getPosition());
+							// The other task drops the item when it gets there.
+							if (!fairy.getDataHeldItem().isEmpty()) return false;
+							pickUp(fairy, farthestItem);
+						} else fairy.flyTo(farthestItem.blockPosition());
 
 						return true;
 					})
@@ -38,12 +40,12 @@ public class FairyTaskGrabItems extends FairyTask {
 
 						if (isPriorityTaken(fairy)) return true;
 
-						EntityItem closestItem = getClosestStack(fairy);
+						ItemEntity closestItem = getClosestStack(fairy);
 						if (closestItem == null) return false;
 
-						fairy.setDataHeldItem(closestItem.getItem());
-						fairy.world.removeEntity(closestItem);
-						fairy.moveTo(fairy.originPos);
+						popItemFromHand(fairy);
+						pickUp(fairy, closestItem);
+						fairy.flyTo(fairy.originPos);
 						return true;
 
 					})
@@ -60,38 +62,35 @@ public class FairyTaskGrabItems extends FairyTask {
 
 			.build();
 
-	private static List<EntityItem> getEntityItems(EntityFairy fairy) {
-		return fairy.world.getEntitiesWithinAABB(EntityItem.class, new AxisAlignedBB(fairy.getPosition()).grow(3), input -> input != null && !input.cannotPickup());
+	private static List<ItemEntity> getEntityItems(EntityFairy fairy) {
+		return fairy.level().getEntitiesOfClass(ItemEntity.class, new AABB(fairy.blockPosition()).inflate(3), input -> !input.hasPickUpDelay());
 	}
 
 	@Nullable
-	private static EntityItem getClosestStack(EntityFairy fairy) {
-		List<EntityItem> list = getEntityItems(fairy);
-		list.sort((o1, o2) -> o1.getDistanceSq(fairy) < o2.getDistanceSq(fairy) ? -1 : 1);
-
-		if (list.isEmpty()) return null;
-		else return list.get(0);
+	private static ItemEntity getClosestStack(EntityFairy fairy) {
+		return getEntityItems(fairy).stream().min(Comparator.comparingDouble(item -> item.distanceToSqr(fairy))).orElse(null);
 	}
 
 	@Nullable
-	private static EntityItem getFarthestStack(EntityFairy fairy) {
-		List<EntityItem> list = getEntityItems(fairy);
-		list.sort((o1, o2) -> o1.getDistanceSq(fairy) < o2.getDistanceSq(fairy) ? 1 : -1);
+	private static ItemEntity getFarthestStack(EntityFairy fairy) {
+		return getEntityItems(fairy).stream().max(Comparator.comparingDouble(item -> item.distanceToSqr(fairy))).orElse(null);
+	}
 
-		if (list.isEmpty()) return null;
-		else return list.get(0);
+	private static void pickUp(EntityFairy fairy, ItemEntity item) {
+		fairy.setDataHeldItem(item.getItem().copy());
+		item.discard();
 	}
 
 	private static void popItemFromHand(EntityFairy fairy) {
 		ItemStack heldItem = fairy.getDataHeldItem();
 		if (heldItem.isEmpty()) return;
 
-		EntityItem entityItem = new EntityItem(fairy.world, fairy.posX, fairy.posY, fairy.posZ, heldItem.copy());
-		entityItem.motionX = 0;
-		entityItem.motionY = 0;
-		entityItem.motionZ = 0;
-		entityItem.setPickupDelay(50);
-		if (fairy.world.spawnEntity(entityItem)) {
+		ItemEntity entityItem = new ItemEntity(fairy.level(), fairy.getX(), fairy.getY(), fairy.getZ(), heldItem.copy());
+		entityItem.setDeltaMovement(0, entityItem.getDeltaMovement().y, entityItem.getDeltaMovement().z);
+		entityItem.setDeltaMovement(entityItem.getDeltaMovement().x, 0, entityItem.getDeltaMovement().z);
+		entityItem.setDeltaMovement(entityItem.getDeltaMovement().x, entityItem.getDeltaMovement().y, 0);
+		entityItem.setPickUpDelay(50);
+		if (fairy.level().addFreshEntity(entityItem)) {
 			fairy.setDataHeldItem(ItemStack.EMPTY);
 		}
 	}
@@ -119,11 +118,12 @@ public class FairyTaskGrabItems extends FairyTask {
 
 	@Override
 	public void onEnd(EntityFairy fairy) {
+		popItemFromHand(fairy);
 
 	}
 
 	@Override
-	public void onConfigure(EntityFairy fairy, @Nullable BlockPos targetBlock, @Nullable Entity targetEntity, Vec3d lookVec) {
+	public void onConfigure(EntityFairy fairy, @Nullable BlockPos targetBlock, @Nullable Entity targetEntity, Vec3 lookVec) {
 
 	}
 }

@@ -1,7 +1,15 @@
 {
-  "parent": "item/generated",
-  "textures": {
-    "layer0": "wizardry:items/empty",
-    "layer1": "wizardry:items/ring_base"
-  }
+	"parent": "item/generated",
+	"textures": {
+		"layer0": "wizardry:items/empty",
+		"layer1": "wizardry:items/ring_base"
+	},
+	"overrides": [
+		{
+			"predicate": {
+				"wizardry:variant": 1
+			},
+			"model": "wizardry:item/ring_pearl"
+		}
+	]
 }

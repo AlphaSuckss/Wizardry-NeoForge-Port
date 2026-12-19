@@ -1,38 +1,36 @@
 package com.teamwizardry.wizardry.common.potion;
 
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import com.teamwizardry.wizardry.Wizardry;
+import com.teamwizardry.wizardry.api.spell.attribute.Operation;
 import com.teamwizardry.wizardry.init.ModPotions;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.attributes.AbstractAttributeMap;
-import net.minecraftforge.event.entity.player.CriticalHitEvent;
-import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
-import net.minecraftforge.fml.common.eventhandler.Event.Result;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 
-import javax.annotation.Nonnull;
-import java.util.UUID;
-
-@EventBusSubscriber
+/** Speed, and one sure critical hit. */
+@EventBusSubscriber(modid = Wizardry.MODID)
 public class PotionGrace extends PotionBase {
 	public PotionGrace() {
-		super("grace", false, 0xDD5B23);
-		this.registerPotionAttributeModifier(SharedMonsterAttributes.MOVEMENT_SPEED, UUID.randomUUID().toString(), 0.2, 2);
+		super(MobEffectCategory.BENEFICIAL, 0xDD5B23);
+		addAttributeModifier(Attributes.MOVEMENT_SPEED, Wizardry.location("effect.grace"), 0.2, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 	}
 
 	@Override
-	public void applyAttributesModifiersToEntity(EntityLivingBase entityLivingBaseIn, @Nonnull AbstractAttributeMap attributeMapIn, int amplifier) {
-		super.applyAttributesModifiersToEntity(entityLivingBaseIn, attributeMapIn, amplifier);
-		entityLivingBaseIn.world.playSound(null, entityLivingBaseIn.getPosition(), ModSounds.GOOD_ETHEREAL_CHILLS, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f);
+	public void onEffectStarted(LivingEntity entity, int amplifier) {
+		entity.level().playSound(null, entity.blockPosition(), ModSounds.GOOD_ETHEREAL_CHILLS, SoundSource.PLAYERS, 1, 1);
 	}
 
 	@SubscribeEvent
-	public void onCrit(CriticalHitEvent event) {
-		if (event.getEntityPlayer().getActivePotionEffect(ModPotions.GRACE) != null) {
-			event.setDamageModifier(1.5F);
-			event.setResult(Result.ALLOW);
-		}
-		event.getEntityPlayer().removePotionEffect(ModPotions.GRACE);
+	public static void onCrit(CriticalHitEvent event) {
+		if (!event.getEntity().hasEffect(ModPotions.GRACE)) return;
+		event.setDamageMultiplier(1.5f);
+		event.setCriticalHit(true);
+		if (!event.getEntity().level().isClientSide) event.getEntity().removeEffect(ModPotions.GRACE);
 	}
 }

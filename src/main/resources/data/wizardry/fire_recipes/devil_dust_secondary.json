@@ -1,0 +1,10 @@
+{
+	"duration": 900,
+	"input": {
+		"tag": "c:storage_blocks/redstone"
+	},
+	"output": {
+		"id": "wizardry:devil_dust",
+		"count": 9
+	}
+}

@@ -5,11 +5,12 @@ import com.teamwizardry.wizardry.api.entity.fairy.fairytasks.FairyTask;
 import com.teamwizardry.wizardry.api.util.BlockUtils;
 import com.teamwizardry.wizardry.api.util.RayTrace;
 import com.teamwizardry.wizardry.common.entity.EntityFairy;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 
@@ -26,19 +27,19 @@ public class FairyTaskBreakBlock extends FairyTask {
 			.build();
 
 	private static boolean breakBlock(EntityFairy fairy) {
-		Vec3d lookTarget = fairy.getLookTarget();
+		Vec3 lookTarget = fairy.getLookTarget();
 		if (lookTarget == null) return false;
 
-		RayTraceResult trace = new RayTrace(fairy.world, lookTarget, fairy.getPositionVector(), 3)
+		HitResult trace = new RayTrace(fairy.level(), lookTarget, fairy.position(), 3)
 				.setReturnLastUncollidableBlock(false)
 				.setEntityFilter(input -> input != null && !input.equals(fairy))
 				.setIgnoreBlocksWithoutBoundingBoxes(true)
 				.trace();
 
-		if (trace.typeOfHit == RayTraceResult.Type.BLOCK) {
-			EntityPlayerMP player = BlockUtils.makeBreaker(fairy.world, fairy.getPosition(), null);
-			//	player.setHeldItem(EnumHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
-			return BlockUtils.breakBlock(fairy.world, trace.getBlockPos(), fairy.world.getBlockState(trace.getBlockPos()), player);
+		if (trace instanceof BlockHitResult hit && trace.getType() == HitResult.Type.BLOCK) {
+			ServerPlayer player = BlockUtils.makeBreaker(fairy.level(), fairy.blockPosition(), null);
+			//	player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+			return BlockUtils.breakBlock(fairy.level(), hit.getBlockPos(), fairy.level().getBlockState(hit.getBlockPos()), player);
 		}
 		return false;
 	}
@@ -70,7 +71,7 @@ public class FairyTaskBreakBlock extends FairyTask {
 	}
 
 	@Override
-	public void onConfigure(EntityFairy fairy, @Nullable BlockPos targetBlock, @Nullable Entity targetEntity, Vec3d lookVec) {
+	public void onConfigure(EntityFairy fairy, @Nullable BlockPos targetBlock, @Nullable Entity targetEntity, Vec3 lookVec) {
 
 	}
 }

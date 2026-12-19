@@ -1,7 +1,7 @@
 package com.teamwizardry.wizardry.api.util;
 
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraftforge.common.util.Constants;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 
 /**
  * Helper class for to convert between fixed point and float point value storage.
@@ -25,34 +25,34 @@ public class FixedPointUtils {
 		return (float) dblVal;
 	}
 
-	public static float getDoubleFromNBT(NBTTagCompound nbt, String key) {
+	public static float getDoubleFromNBT(CompoundTag nbt, String key) {
 		// See net.minecraft.nbt.NBTBase.NBT_TYPES[] for meaning of type ids.
 
-		byte dataType = nbt.getTagId(key);
-		if (dataType == Constants.NBT.TAG_DOUBLE) // double
+		byte dataType = nbt.getTagType(key);
+		if (dataType == Tag.TAG_DOUBLE) // double
 			return (float) nbt.getDouble(key);    // NOTE: For legacy case
-		else if (dataType == Constants.NBT.TAG_FLOAT)
+		else if (dataType == Tag.TAG_FLOAT)
 			return nbt.getFloat(key);
-		else if (dataType == Constants.NBT.TAG_LONG) {
+		else if (dataType == Tag.TAG_LONG) {
 			return fixedToDouble(nbt.getLong(key));
 		}
 		return 0;
 	}
 
-	public static float getFixedFromNBT(NBTTagCompound nbt, String key) {
+	public static float getFixedFromNBT(CompoundTag nbt, String key) {
 		// See net.minecraft.nbt.NBTBase.NBT_TYPES[] for meaning of type ids.
 
-		byte dataType = nbt.getTagId(key);
-		if (dataType == Constants.NBT.TAG_DOUBLE)
+		byte dataType = nbt.getTagType(key);
+		if (dataType == Tag.TAG_DOUBLE)
 			return (float) nbt.getDouble(key);    // NOTE: For legacy case
-		else if (dataType == Constants.NBT.TAG_FLOAT) // byte, short, int, long, float
+		else if (dataType == Tag.TAG_FLOAT) // byte, short, int, long, float
 			return nbt.getFloat(key);
-		else if (dataType == Constants.NBT.TAG_LONG)
+		else if (dataType == Tag.TAG_LONG)
 			return fixedToDouble(nbt.getLong(key));
 		return 0;
 	}
 
-	public static void setFixedToNBT(NBTTagCompound nbt, String key, float value) {
-		nbt.setFloat(key, value);
+	public static void setFixedToNBT(CompoundTag nbt, String key, float value) {
+		nbt.putFloat(key, value);
 	}
 }

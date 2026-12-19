@@ -1,7 +1,6 @@
 package com.teamwizardry.wizardry.common.module.effects;
 
-import com.google.common.collect.HashMultimap;
-import com.teamwizardry.wizardry.api.spell.IDelayedModule;
+import com.teamwizardry.wizardry.api.capability.world.WizardryWorldCapability;
 import com.teamwizardry.wizardry.api.spell.SpellData;
 import com.teamwizardry.wizardry.api.spell.SpellRing;
 import com.teamwizardry.wizardry.api.spell.annotation.RegisterModule;
@@ -10,93 +9,40 @@ import com.teamwizardry.wizardry.api.spell.module.IModuleEffect;
 import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceEffect;
 import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.client.fx.LibParticles;
-import com.teamwizardry.wizardry.common.core.WizardryNemezManager;
-import com.teamwizardry.wizardry.common.core.nemez.NemezEventHandler;
-import com.teamwizardry.wizardry.common.core.nemez.NemezTracker;
-import com.teamwizardry.wizardry.init.ModPotions;
+import com.teamwizardry.wizardry.common.core.TimeLock;
 import com.teamwizardry.wizardry.init.ModSounds;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.potion.PotionEffect;
-import net.minecraft.util.SoundCategory;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
-import java.awt.*;
-import java.util.UUID;
-
-/**
- * Created by Demoniaque.
- */
-/*
+/** Sends an entity back to where and how it was when the spell hit, once the time is up. */
 @RegisterModule(ID = "effect_time_lock")
-public class ModuleEffectTimeLock implements IModuleEffect, IDelayedModule {
-
-	public static HashMultimap<UUID, UUID> timeLockedEntities = HashMultimap.create();
-
+public class ModuleEffectTimeLock implements IModuleEffect {
 	@Override
 	public String[] compatibleModifiers() {
 		return new String[]{"modifier_extend_time"};
 	}
 
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Entity targetEntity = spell.getVictim(world);
-		Entity caster = spell.getCaster(world);
-		if (caster == null) return true;
+	public boolean run(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
+		if (world.isClientSide || !(spell.getVictim(world) instanceof LivingEntity target) || spell.getCaster(world) == null) return true;
+		TimeLock locks = WizardryWorldCapability.get(world).getTimeLock();
+		if (locks.isLocked(target)) return true;
 
-		double time = spellRing.getAttributeValue(world, AttributeRegistry.DURATION, spell);
-
+		double time = spellRing.getAttributeValue(world, AttributeRegistry.DURATION, spell) * 10;
 		if (!spellRing.taxCaster(world, spell, true)) return false;
-
-		NemezTracker nemezDrive = WizardryNemezManager.getOrCreateNemezDrive(world, caster);
-
-		if (targetEntity instanceof EntityLivingBase) {
-			timeLockedEntities.put(caster.getUniqueID(), targetEntity.getUniqueID());
-			((EntityLivingBase) targetEntity).addPotionEffect(new PotionEffect(ModPotions.TIME_LOCK, (int) time, 1, false, false));
-			world.playSound(null, targetEntity.getPosition(), ModSounds.SOUND_BOMB, SoundCategory.NEUTRAL, RandUtil.nextFloat(0.35f, 0.75f), RandUtil.nextFloat(0.35f, 1.5f));
-		}
-
-		addDelayedSpell(world, spellRing, spell, (int) time);
+		locks.start(target, Math.max(1, (int) time));
+		world.playSound(null, target.blockPosition(), ModSounds.SOUND_BOMB, SoundSource.NEUTRAL, RandUtil.nextFloat(0.35f, 0.75f), RandUtil.nextFloat(0.35f, 1.5f));
 		return true;
 	}
 
 	@Override
-	public void runDelayedEffect(@Nonnull World world, SpellData spell, SpellRing spellRing) {
-		Entity caster = spell.getCaster(world);
-		if (caster == null) return;
-
-		BlockPos targetPos = spell.getTargetPos();
-		if (targetPos == null) return;
-
-		NemezTracker nemezDrive = WizardryNemezManager.getAndRemoveNemezDrive(world, caster);
-
-		if (nemezDrive != null) {
-			nemezDrive.endUpdate();
-			nemezDrive.collapse();
-
-			NemezEventHandler.reverseTime(world, nemezDrive, targetPos);
-		}
-
-		timeLockedEntities.removeAll(caster.getUniqueID());
-	}
-
-	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Vec3d position = spell.getTarget(world);
-
-		if (position == null) return;
-
-		Color color = instance.getPrimaryColor();
-		if (RandUtil.nextBoolean()) color = instance.getSecondaryColor();
-
-		LibParticles.EFFECT_BURN(world, position, color);
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
+		Vec3 position = spell.getTarget(world);
+		if (position != null) LibParticles.EFFECT_BURN(world, position, RandUtil.nextBoolean() ? instance.getSecondaryColor() : instance.getPrimaryColor());
 	}
 }
-*/

@@ -1,5 +1,7 @@
 package com.teamwizardry.wizardry.api.spell.attribute;
 
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
 import javax.annotation.Nullable;
 import java.util.HashSet;
 import java.util.Set;
@@ -25,7 +27,7 @@ public class AttributeRegistry {
 	public static final Attribute BURNOUT_MULTI = new Attribute("burnout_multiplier", false);
 	
 
-	private static final Set<Attribute> attributes = new HashSet<>();
+	private static final Map<String, Attribute> attributes = new ConcurrentHashMap<>();
 
 	static {
 		addAttribute(POTENCY);
@@ -43,15 +45,13 @@ public class AttributeRegistry {
 	}
 
 	public static void addAttribute(Attribute attribute) {
-		attributes.add(attribute);
+		attributes.put(attribute.getNbtName(), attribute);
+		attributes.putIfAbsent(attribute.getShortName(), attribute);
 	}
 
 	@Nullable
 	public static Attribute getAttributeFromName(String name) {
-		for (Attribute attribute : attributes) {
-			if (attribute.getNbtName().equals(name) || attribute.getShortName().equals(name)) return attribute;
-		}
-		return null;
+		return name == null ? null : attributes.get(name);
 	}
 
 	public static class Attribute {

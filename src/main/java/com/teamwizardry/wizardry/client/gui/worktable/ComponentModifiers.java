@@ -1,17 +1,5 @@
 package com.teamwizardry.wizardry.client.gui.worktable;
 
-import com.teamwizardry.librarianlib.core.LibrarianLib;
-import com.teamwizardry.librarianlib.features.animator.Easing;
-import com.teamwizardry.librarianlib.features.animator.animations.BasicAnimation;
-import com.teamwizardry.librarianlib.features.animator.animations.Keyframe;
-import com.teamwizardry.librarianlib.features.animator.animations.KeyframeAnimation;
-import com.teamwizardry.librarianlib.features.animator.animations.ScheduledEventAnimation;
-import com.teamwizardry.librarianlib.features.gui.EnumMouseButton;
-import com.teamwizardry.librarianlib.features.gui.component.GuiComponent;
-import com.teamwizardry.librarianlib.features.gui.component.GuiComponentEvents;
-import com.teamwizardry.librarianlib.features.gui.components.ComponentRect;
-import com.teamwizardry.librarianlib.features.gui.components.ComponentText;
-import com.teamwizardry.librarianlib.features.math.Vec2d;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeModifier;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRange;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry;
@@ -20,13 +8,24 @@ import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceModifier;
 import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceShape;
 import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
+import com.teamwizardry.wizardry.lib.core.LibrarianLib;
+import com.teamwizardry.wizardry.lib.features.animator.Easing;
+import com.teamwizardry.wizardry.lib.features.animator.animations.BasicAnimation;
+import com.teamwizardry.wizardry.lib.features.animator.animations.Keyframe;
+import com.teamwizardry.wizardry.lib.features.animator.animations.KeyframeAnimation;
+import com.teamwizardry.wizardry.lib.features.animator.animations.ScheduledEventAnimation;
+import com.teamwizardry.wizardry.lib.features.gui.EnumMouseButton;
+import com.teamwizardry.wizardry.lib.features.gui.component.GuiComponent;
+import com.teamwizardry.wizardry.lib.features.gui.component.GuiComponentEvents;
+import com.teamwizardry.wizardry.lib.features.gui.components.ComponentRect;
+import com.teamwizardry.wizardry.lib.features.gui.components.ComponentText;
+import com.teamwizardry.wizardry.lib.features.math.Vec2d;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.entity.EntityPlayerSP;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.util.text.TextFormatting;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.sounds.SoundSource;
 
-import javax.annotation.Nonnull;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -132,7 +131,7 @@ public class ComponentModifiers extends GuiComponent {
 				bar.add(tableModifier);
 
 				ComponentText text = new ComponentText(20, 4, ComponentText.TextAlignH.LEFT, ComponentText.TextAlignV.TOP);
-				text.getText().setValue(TextFormatting.GREEN + modifier.getShortHandName());
+				text.getText().setValue(ChatFormatting.GREEN + modifier.getShortHandName());
 				bar.add(text);
 
 				bar.setVisible(true);
@@ -142,8 +141,8 @@ public class ComponentModifiers extends GuiComponent {
 				animPlate.setTo(lengthToTravel - PIXELS_PER_BAR); // units: pixels
 				animPlate.setDuration(slideDuration); // units: ticks
 				animPlate.setCompletion(() -> {
-					EntityPlayerSP player = Minecraft.getMinecraft().player;
-					player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.WHOOSH, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+					LocalPlayer player = Minecraft.getInstance().player;
+					player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.WHOOSH, SoundSource.NEUTRAL, 1f, 1f, false);
 				});
 				add(animPlate);
 
@@ -152,10 +151,10 @@ public class ComponentModifiers extends GuiComponent {
 
 					if (worktable.animationPlaying || tableModifier.getMouseOver()) return txt;
 
-					txt.add(TextFormatting.GOLD + modifier.getReadableName());
-					if (GuiScreen.isShiftKeyDown())
-						txt.add(TextFormatting.GRAY + modifier.getDescription());
-					else txt.add(TextFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.misc.sneak"));
+					txt.add(ChatFormatting.GOLD + modifier.getReadableName());
+					if (Screen.hasShiftDown())
+						txt.add(ChatFormatting.GRAY + modifier.getDescription());
+					else txt.add(ChatFormatting.GRAY + LibrarianLib.PROXY.translate("wizardry.misc.sneak"));
 					return txt;
 				});
 
@@ -195,14 +194,14 @@ public class ComponentModifiers extends GuiComponent {
 							}
 						}
 						if (cap != null && cap.max <= j) {
-							EntityPlayerSP player = Minecraft.getMinecraft().player;
-							player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.SPELL_FAIL, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+							LocalPlayer player = Minecraft.getInstance().player;
+							player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.SPELL_FAIL, SoundSource.NEUTRAL, 1f, 1f, false);
 
 							return;
 						}
 
-						EntityPlayerSP player = Minecraft.getMinecraft().player;
-						player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.POP, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+						LocalPlayer player = Minecraft.getInstance().player;
+						player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.POP, SoundSource.NEUTRAL, 1f, 1f, false);
 
 						worktable.selectedModule.setData(Integer.class, modifier.getNBTKey(), ++j);
 						status = 0;
@@ -212,13 +211,13 @@ public class ComponentModifiers extends GuiComponent {
 						if (worktable.selectedModule.hasData(Integer.class, modifier.getNBTKey())) {
 
 							if (j > 0) {
-								EntityPlayerSP player = Minecraft.getMinecraft().player;
-								player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.ZOOM, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+								LocalPlayer player = Minecraft.getInstance().player;
+								player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.ZOOM, SoundSource.NEUTRAL, 1f, 1f, false);
 
 								worktable.selectedModule.setData(Integer.class, modifier.getNBTKey(), --j);
 
 								if (j <= 0) {
-									player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.SPELL_FAIL, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+									player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.SPELL_FAIL, SoundSource.NEUTRAL, 1f, 1f, false);
 
 									worktable.selectedModule.removeData(Integer.class, modifier.getNBTKey());
 								}
@@ -227,8 +226,8 @@ public class ComponentModifiers extends GuiComponent {
 							}
 							worktable.setToastMessage("", Color.GREEN);
 						} else {
-							EntityPlayerSP player = Minecraft.getMinecraft().player;
-							player.world.playSound(player.posX, player.posY, player.posZ, ModSounds.SPELL_FAIL, CommonProxy.SoundCategory_WizardryGeneral, 1f, 1f, false);
+							LocalPlayer player = Minecraft.getInstance().player;
+							player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.SPELL_FAIL, SoundSource.NEUTRAL, 1f, 1f, false);
 						}
 					}
 
@@ -280,7 +279,7 @@ public class ComponentModifiers extends GuiComponent {
 	}
 
 	@Override
-	public void drawComponent(@Nonnull Vec2d mousePos, float partialTicks) {
+	public void drawComponent(Vec2d mousePos, float partialTicks) {
 
 	}
 }

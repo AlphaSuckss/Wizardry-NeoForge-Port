@@ -1,0 +1,17 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		"AA",
+		"AA"
+	],
+	"key": {
+		"A": {
+			"item": "wizardry:nacre_block"
+		}
+	},
+	"result": {
+		"id": "wizardry:nacre_block_brick",
+		"count": 4
+	}
+}

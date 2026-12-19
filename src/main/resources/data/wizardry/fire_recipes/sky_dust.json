@@ -1,0 +1,9 @@
+{
+	"input": {
+		"item": "wizardry:fairy_dust"
+	},
+	"output": {
+		"id": "wizardry:sky_dust",
+		"count": 1
+	}
+}

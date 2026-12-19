@@ -1,0 +1,14 @@
+{
+	"parent": "item/generated",
+	"textures": {
+		"layer0": "wizardry:items/vortex_bomb"
+	},
+	"overrides": [
+		{
+			"predicate": {
+				"wizardry:variant": 1
+			},
+			"model": "wizardry:item/repulsion_bomb"
+		}
+	]
+}

@@ -1,0 +1,11 @@
+{
+	"duration": 0,
+	"harp": false,
+	"input": {
+		"tag": "minecraft:saplings"
+	},
+	"output": {
+		"id": "wizardry:wisdom_sapling",
+		"count": 1
+	}
+}

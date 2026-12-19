@@ -1,7 +1,7 @@
 {
-  "parent": "item/generated",
-  "textures": {
-    "layer0": "wizardry:items/jam",
-    "layer1": "wizardry:items/empty_jar"
-  }
+	"parent": "item/generated",
+	"textures": {
+		"layer0": "wizardry:items/jam",
+		"layer1": "wizardry:items/empty_jar"
+	}
 }

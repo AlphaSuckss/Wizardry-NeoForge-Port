@@ -1,11 +1,11 @@
 package com.teamwizardry.wizardry.api.capability.player.mana;
 
-import net.minecraft.entity.Entity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.World;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.Direction;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
 
@@ -22,7 +22,7 @@ public final class ManaManager {
 		return new CapManagerBuilder(stack);
 	}
 
-	public static CapManagerBuilder forObject(@Nullable World world, @Nullable BlockPos pos, @Nullable EnumFacing facing) {
+	public static CapManagerBuilder forObject(@Nullable Level world, @Nullable BlockPos pos, @Nullable Direction facing) {
 		return new CapManagerBuilder(world, pos, facing);
 	}
 
@@ -41,8 +41,8 @@ public final class ManaManager {
 	}
 
 	@Nullable
-	private static IManaCapability getCap(@Nullable World world, @Nullable BlockPos pos, @Nullable EnumFacing facing) {
-		return world == null || pos == null ? null : world.isRemote ? null : ManaCapabilityProvider.getCap(world, pos, facing);
+	private static IManaCapability getCap(@Nullable Level world, @Nullable BlockPos pos, @Nullable Direction facing) {
+		return world == null || pos == null ? null : world.isClientSide ? null : ManaCapabilityProvider.getCap(world, pos, facing);
 	}
 
 	public static double getMaxMana(@Nullable IManaCapability cap) {
@@ -56,7 +56,7 @@ public final class ManaManager {
 		return cap.getMaxMana();
 	}
 
-	public static double getMaxMana(@Nullable World world, @Nullable BlockPos pos, @Nullable EnumFacing facing) {
+	public static double getMaxMana(@Nullable Level world, @Nullable BlockPos pos, @Nullable Direction facing) {
 		IManaCapability cap = getCap(world, pos, facing);
 		if (cap == null) return 0;
 		return cap.getMaxMana();
@@ -85,7 +85,7 @@ public final class ManaManager {
 		return cap.getMana();
 	}
 
-	public static double getMana(@Nullable World world, @Nullable BlockPos pos, @Nullable EnumFacing facing) {
+	public static double getMana(@Nullable Level world, @Nullable BlockPos pos, @Nullable Direction facing) {
 		IManaCapability cap = getCap(world, pos, facing);
 		if (cap == null) return 0;
 		return cap.getMana();
@@ -108,7 +108,7 @@ public final class ManaManager {
 		return cap.getBurnout();
 	}
 
-	public static double getBurnout(@Nullable World world, @Nullable BlockPos pos, @Nullable EnumFacing facing) {
+	public static double getBurnout(@Nullable Level world, @Nullable BlockPos pos, @Nullable Direction facing) {
 		IManaCapability cap = getCap(world, pos, facing);
 		if (cap == null) return 0;
 		return cap.getBurnout();
@@ -131,7 +131,7 @@ public final class ManaManager {
 		return cap.getMaxBurnout();
 	}
 
-	public static double getMaxBurnout(@Nullable World world, @Nullable BlockPos pos, @Nullable EnumFacing facing) {
+	public static double getMaxBurnout(@Nullable Level world, @Nullable BlockPos pos, @Nullable Direction facing) {
 		IManaCapability cap = getCap(world, pos, facing);
 		if (cap == null) return 0;
 		return cap.getMaxBurnout();
@@ -151,7 +151,7 @@ public final class ManaManager {
 		return cap != null && cap.getMana() >= cap.getMaxMana();
 	}
 
-	public static boolean isManaFull(@Nullable World world, @Nullable BlockPos pos, @Nullable EnumFacing facing) {
+	public static boolean isManaFull(@Nullable Level world, @Nullable BlockPos pos, @Nullable Direction facing) {
 		IManaCapability cap = getCap(world, pos, facing);
 		return cap != null && cap.getMana() >= cap.getMaxMana();
 	}
@@ -161,7 +161,7 @@ public final class ManaManager {
 		return cap != null && cap.getBurnout() >= cap.getMaxBurnout();
 	}
 
-	public static boolean isBurnoutFull(@Nullable World world, @Nullable BlockPos pos, @Nullable EnumFacing facing) {
+	public static boolean isBurnoutFull(@Nullable Level world, @Nullable BlockPos pos, @Nullable Direction facing) {
 		IManaCapability cap = getCap(world, pos, facing);
 		return cap != null && cap.getBurnout() >= cap.getMaxBurnout();
 	}
@@ -180,7 +180,7 @@ public final class ManaManager {
 		return cap != null && cap.getMana() <= 0;
 	}
 
-	public static boolean isManaEmpty(@Nullable World world, @Nullable BlockPos pos, @Nullable EnumFacing facing) {
+	public static boolean isManaEmpty(@Nullable Level world, @Nullable BlockPos pos, @Nullable Direction facing) {
 		IManaCapability cap = getCap(world, pos, facing);
 		return cap != null && cap.getMana() <= 0;
 	}
@@ -199,7 +199,7 @@ public final class ManaManager {
 		return cap != null && cap.getBurnout() <= 0;
 	}
 
-	public static boolean isBurnoutEmpty(@Nullable World world, @Nullable BlockPos pos, @Nullable EnumFacing facing) {
+	public static boolean isBurnoutEmpty(@Nullable Level world, @Nullable BlockPos pos, @Nullable Direction facing) {
 		IManaCapability cap = getCap(world, pos, facing);
 		return cap != null && cap.getBurnout() <= 0;
 	}
@@ -230,9 +230,9 @@ public final class ManaManager {
 			this.cap = cap;
 		}
 
-		CapManagerBuilder(@Nullable World world, @Nullable BlockPos pos, @Nullable EnumFacing facing) {
+		CapManagerBuilder(@Nullable Level world, @Nullable BlockPos pos, @Nullable Direction facing) {
 			if (world == null || pos == null) return;
-			if (world.isRemote) return;
+			if (world.isClientSide) return;
 
 			cap = ManaCapabilityProvider.getCap(world, pos, facing);
 		}
@@ -283,7 +283,7 @@ public final class ManaManager {
 
 		public CapManagerBuilder setMana(double mana) {
 			if (cap == null) return this;
-			double clamped = MathHelper.clamp(mana, 0, getMaxMana());
+			double clamped = Mth.clamp(mana, 0, getMaxMana());
 
 			if (cap.getMana() != clamped) {
 				cap.setMana(clamped);
@@ -299,7 +299,7 @@ public final class ManaManager {
 
 		public CapManagerBuilder setBurnout(double burnout) {
 			if (cap == null) return this;
-			double clamped = MathHelper.clamp(burnout, 0, getMaxBurnout());
+			double clamped = Mth.clamp(burnout, 0, getMaxBurnout());
 
 			if (cap.getBurnout() != clamped) {
 				cap.setBurnout(clamped);
@@ -345,7 +345,7 @@ public final class ManaManager {
 
 		@Override
 		public void close() {
-			if (somethingChanged && cap != null && entity != null && !entity.world.isRemote) {
+			if (somethingChanged && cap != null && entity != null && !entity.level().isClientSide) {
 					cap.dataChanged(entity);
 			}
 		}

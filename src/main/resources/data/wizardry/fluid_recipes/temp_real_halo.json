@@ -1,0 +1,38 @@
+{
+	"required": 25,
+	"duration": 600,
+	"consume": true,
+	"explode": true,
+	"input": {
+		"item": "wizardry:halo_fake"
+	},
+	"extraInputs": [
+		{
+			"item": "minecraft:prismarine_shard"
+		},
+		{
+			"item": "minecraft:dragon_breath"
+		},
+		{
+			"tag": "c:nether_stars"
+		},
+		{
+			"item": "wizardry:fairy_dust"
+		},
+		{
+			"item": "wizardry:devil_dust"
+		},
+		{
+			"item": "wizardry:unicorn_horn"
+		}
+	],
+	"output": {
+		"id": "wizardry:halo_real",
+		"count": 1,
+		"components": {
+			"minecraft:lore": [
+				"{\"text\": \"This is a temporary recipe! Don't rely on it!\", \"color\": \"gray\", \"italic\": true}"
+			]
+		}
+	}
+}

@@ -1,0 +1,18 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		"AA",
+		"AA",
+		"AA"
+	],
+	"key": {
+		"A": {
+			"tag": "c:leathers"
+		}
+	},
+	"result": {
+		"id": "wizardry:cape",
+		"count": 1
+	}
+}

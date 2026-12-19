@@ -1,21 +1,21 @@
 {
-  "variants": {
-    "normal": [
-      {
-        "model": "wizardry:torikki_grass"
-      },
-      {
-        "model": "wizardry:torikki_grass",
-        "y": 90
-      },
-      {
-        "model": "wizardry:torikki_grass",
-        "y": 180
-      },
-      {
-        "model": "wizardry:torikki_grass",
-        "y": 270
-      }
-    ]
-  }
+	"variants": {
+		"": [
+			{
+				"model": "wizardry:block/torikki_grass"
+			},
+			{
+				"model": "wizardry:block/torikki_grass",
+				"y": 90
+			},
+			{
+				"model": "wizardry:block/torikki_grass",
+				"y": 180
+			},
+			{
+				"model": "wizardry:block/torikki_grass",
+				"y": 270
+			}
+		]
+	}
 }

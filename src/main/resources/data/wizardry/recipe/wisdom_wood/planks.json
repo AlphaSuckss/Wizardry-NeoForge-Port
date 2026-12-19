@@ -1,0 +1,13 @@
+{
+	"type": "minecraft:crafting_shapeless",
+	"category": "misc",
+	"ingredients": [
+		{
+			"item": "wizardry:wisdom_wood_log"
+		}
+	],
+	"result": {
+		"id": "wizardry:wisdom_wood_planks",
+		"count": 4
+	}
+}

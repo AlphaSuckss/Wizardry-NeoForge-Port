@@ -1,6 +1,6 @@
 package com.teamwizardry.wizardry.common.module.effects;
 
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
+import net.minecraft.world.level.block.LevelEvent;
 import com.teamwizardry.wizardry.api.spell.SpellData;
 import com.teamwizardry.wizardry.api.spell.SpellRing;
 import com.teamwizardry.wizardry.api.spell.annotation.RegisterModule;
@@ -10,29 +10,32 @@ import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceEffect;
 import com.teamwizardry.wizardry.api.util.BlockUtils;
 import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.client.fx.LibParticles;
-import com.teamwizardry.wizardry.common.network.PacketThriveBlock;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import net.minecraft.block.Block;
-import net.minecraft.block.IGrowable;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.init.Items;
-import net.minecraft.item.ItemDye;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.common.IPlantable;
-import net.minecraftforge.fml.common.network.NetworkRegistry;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import com.teamwizardry.wizardry.lib.features.network.NetworkRegistry;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BoneMealItem;
+import net.minecraft.world.item.DyeItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.CactusBlock;
+import net.minecraft.world.level.block.SugarCaneBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 /**
  * Created by Demoniaque.
@@ -46,79 +49,58 @@ public class ModuleEffectThrive implements IModuleEffect {
 	}
 
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	public boolean run(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
 		BlockPos targetPos = spell.getTargetPos();
 		Entity targetEntity = spell.getVictim(world);
 		Entity caster = spell.getCaster(world);
-		Vec3d pos = spell.getTarget(world);
+		Vec3 pos = spell.getTarget(world);
 
 		if (pos == null) return true;
 
-		if (targetEntity instanceof EntityLivingBase) {
+		if (targetEntity instanceof LivingEntity) {
 			double potency = spellRing.getAttributeValue(world, AttributeRegistry.POTENCY, spell) / 2;
 
 			if (!spellRing.taxCaster(world, spell, true)) return false;
 
-			((EntityLivingBase) targetEntity).heal((float) potency);
-			world.playSound(null, new BlockPos(pos), ModSounds.HEAL, CommonProxy.SoundCategory_WizardryGeneral, 1, 1);
+			((LivingEntity) targetEntity).heal((float) potency);
+			world.playSound(null, BlockPos.containing(pos), ModSounds.HEAL, SoundSource.NEUTRAL, 1, 1);
 		}
 
 		if (targetPos != null) {
-			BlockPos otherTargetPos = spell.getTargetPos().add(0, 1, 0); // beam missed crops and targets farmland
-
-			if (world.getBlockState(targetPos).getBlock() instanceof IGrowable || world.getBlockState(otherTargetPos).getBlock() instanceof IGrowable) {
-				if (!spellRing.taxCaster(world, spell, true)) return false;
-				if (!(caster instanceof EntityPlayerMP) || BlockUtils.hasEditPermission(targetPos, (EntityPlayerMP) caster)) {
-					ItemDye.applyBonemeal(new ItemStack(Items.DYE), world, targetPos);
-					ItemDye.applyBonemeal(new ItemStack(Items.DYE), world, otherTargetPos);
-
-					PacketThriveBlock ptb = new PacketThriveBlock(targetPos);
-					PacketHandler.NETWORK.sendToAllAround(ptb, new NetworkRegistry.TargetPoint(world.provider.getDimension(), targetPos.getX(), targetPos.getY(), targetPos.getZ(), 100));
-
-					if (!world.isRemote) {
-						world.playEvent(2005, targetPos, 0);
-						world.playEvent(2005, otherTargetPos, 0);
-					}
-				}
-			} else if (world.getBlockState(targetPos).getBlock() instanceof IPlantable || world.getBlockState(otherTargetPos).getBlock() instanceof IPlantable) {
-				IBlockState state = world.getBlockState(targetPos);
-				Block block = state.getBlock();
-				if (!spellRing.taxCaster(world, spell, true)) return false;
-				if (caster == null || (caster instanceof EntityPlayer && BlockUtils.hasEditPermission(targetPos, (EntityPlayerMP) caster))) {
-					while (world.getBlockState(targetPos.up()).getBlock() == block) {
-						targetPos = targetPos.up();
-						state = world.getBlockState(targetPos);
-						block = state.getBlock();
-					}
-					world.immediateBlockTick(targetPos, state, RandUtil.random);
-					world.playSound(null, new BlockPos(pos), ModSounds.HEAL, CommonProxy.SoundCategory_WizardryGeneral, 1, 1);
-				}
-
-				state = world.getBlockState(otherTargetPos);
-				block = state.getBlock();
-
-				if (caster == null || (caster instanceof EntityPlayer && BlockUtils.hasEditPermission(otherTargetPos, (EntityPlayerMP) caster))) {
-					while (world.getBlockState(otherTargetPos.up()).getBlock() == block) {
-						otherTargetPos = otherTargetPos.up();
-						state = world.getBlockState(otherTargetPos);
-						block = state.getBlock();
-					}
-					world.immediateBlockTick(otherTargetPos, state, RandUtil.random);
-					world.playSound(null, new BlockPos(pos), ModSounds.HEAL, CommonProxy.SoundCategory_WizardryGeneral, 1, 1);
-				}
-			}
+			// A beam goes past the crop and hits the farmland.
+			BlockPos above = targetPos.above();
+			if (!canGrow(world, targetPos) && !canGrow(world, above)) return true;
+			if (!spellRing.taxCaster(world, spell, true)) return false;
+			if (!(world instanceof ServerLevel server)) return true;
+			grow(server, targetPos, caster);
+			grow(server, above, caster);
+			world.playSound(null, BlockPos.containing(pos), ModSounds.HEAL, SoundSource.NEUTRAL, 1, 1);
 		}
-
 		return true;
 	}
 
-	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Vec3d position = spell.getTarget(world);
+	private static boolean canGrow(Level world, BlockPos pos) {
+		Block block = world.getBlockState(pos).getBlock();
+		return block instanceof BonemealableBlock || block instanceof BushBlock || block instanceof SugarCaneBlock || block instanceof CactusBlock;
+	}
 
-		ItemDye.applyBonemeal(new ItemStack(Items.DYE), world, new BlockPos(position));
-		ItemDye.applyBonemeal(new ItemStack(Items.DYE), world, new BlockPos(position.add(0,1,0)));
+	private static void grow(ServerLevel world, BlockPos pos, @Nullable Entity caster) {
+		if (!canGrow(world, pos) || caster instanceof ServerPlayer player && !BlockUtils.hasEditPermission(pos, player)) return;
+		if (BoneMealItem.growCrop(new ItemStack(Items.BONE_MEAL), world, pos)) {
+			world.levelEvent(LevelEvent.PARTICLES_AND_SOUND_PLANT_GROWTH, pos, 15);
+			return;
+		}
+		// Plants that bone meal does not work on grow at their top.
+		Block block = world.getBlockState(pos).getBlock();
+		while (world.getBlockState(pos.above()).is(block)) pos = pos.above();
+		if (world.getBlockState(pos).isRandomlyTicking()) world.getBlockState(pos).randomTick(world, pos, world.random);
+	}
+
+	@Override
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
+		Vec3 position = spell.getTarget(world);
+
 
 		if (position == null) return;
 		LibParticles.EFFECT_REGENERATE(world, position, instance.getPrimaryColor());

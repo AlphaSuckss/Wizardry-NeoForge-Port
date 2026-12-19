@@ -1,7 +1,7 @@
 {
-  "variants": {
-    "normal": {
-      "model": "wizardry:nacre_block_brick"
-    }
-  }
+	"variants": {
+		"": {
+			"model": "wizardry:block/nacre_block_brick"
+		}
+	}
 }

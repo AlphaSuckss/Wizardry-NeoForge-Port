@@ -1,23 +1,27 @@
 package com.teamwizardry.wizardry.common.module.effects.lightning;
 
-import com.teamwizardry.librarianlib.features.sprite.Sprite;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.minecraft.world.level.Level;
+import net.minecraft.util.Mth;
+import java.util.List;
+import com.mojang.datafixers.util.Pair;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.api.util.TreeNode;
-import kotlin.Pair;
+import com.teamwizardry.wizardry.lib.features.sprite.Sprite;
+import com.teamwizardry.wizardry.lib.gl.BufferBuilder;
+import com.teamwizardry.wizardry.lib.gl.DefaultVertexFormats;
+import com.teamwizardry.wizardry.lib.gl.GlStateManager;
+import com.teamwizardry.wizardry.lib.gl.Tessellator;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.Vec3d;
-import net.minecraftforge.client.event.RenderWorldLastEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.lwjgl.opengl.GL11;
 
 import java.awt.*;
@@ -31,166 +35,115 @@ import static org.lwjgl.opengl.GL11.GL_SRC_ALPHA;
 /**
  * Created by Demoniaque.
  */
-@Mod.EventBusSubscriber(modid = Wizardry.MODID, value = Side.CLIENT)
+@EventBusSubscriber(modid = Wizardry.MODID, value = Dist.CLIENT)
 public class LightningRenderer {
 
-	private static Sprite streakBase = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/particles/streak_base.png"));
-	private static Sprite streakCorner = new Sprite(new ResourceLocation(Wizardry.MODID, "textures/particles/streak_corner.png"));
-	private static ArrayList<LightningBolt> bolts = new ArrayList<>();
-	private static ArrayList<LightningBolt> clear = new ArrayList<>();
+	private static Sprite streakBase = new Sprite(Wizardry.location("textures/particles/streak_base.png"));
+	private static Sprite streakCorner = new Sprite(Wizardry.location("textures/particles/streak_corner.png"));
+	/** A bolt fades by this much per tick. */
+	private static final int SPEED = 3;
+	private static final int OUTER = 0xDA83FF;
+	private static final int CORE = 0xFFFFFF;
+	private static final List<LightningBolt> bolts = new ArrayList<>();
+	private static Level level;
 
-	private static BufferBuilder pos(BufferBuilder vb, Vec3d pos) {
-		return vb.pos(pos.x, pos.y, pos.z);
-	}
-
-	public static void addBolt(TreeNode<Vec3d> points, int maxTick) {
+	public static void addBolt(TreeNode<Vec3> points, int maxTick) {
 		bolts.add(new LightningBolt(points, maxTick));
 	}
 
 	@SubscribeEvent
-	@SideOnly(Side.CLIENT)
-	public static void render(RenderWorldLastEvent event) {
-		ArrayList<LightningBolt> temp = new ArrayList<>(bolts);
-		for (LightningBolt bolt : temp) {
-			if (--bolt.tick <= 0) clear.add(bolt);
+	public static void tick(ClientTickEvent.Post event) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level != level) bolts.clear();
+		level = mc.level;
+		if (!bolts.isEmpty() && !mc.isPaused()) bolts.removeIf(bolt -> (bolt.tick -= SPEED) <= 0);
+	}
 
-		}
+	@SubscribeEvent
+	public static void render(RenderLevelStageEvent event) {
+		if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES && !bolts.isEmpty()) GlStateManager.inWorld(event, () -> draw(event));
+	}
 
-		for (LightningBolt bolt : clear) {
-			bolts.remove(bolt);
-		}
-		clear.clear();
+	private record Quad(Vec3 from, Vec3 to, Vec3 side, int color, int alpha) {
+	}
 
+	private static void draw(RenderLevelStageEvent event) {
+		float partialTicks = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+		Vec3 eyes = event.getCamera().getPosition();
+		List<Quad> lines = new ArrayList<>();
+		List<Quad> ends = new ArrayList<>();
 		for (LightningBolt bolt : bolts) {
-			ArrayList<ArrayList<Pair<Vec3d, Vec3d>>> points = bolt.points;
-
-			if (points.isEmpty()) return;
-
-			GlStateManager.pushMatrix();
-			EntityPlayer player = Minecraft.getMinecraft().player;
-
-			double interpPosX = player.lastTickPosX + (player.posX - player.lastTickPosX) * event.getPartialTicks();
-			double interpPosY = player.lastTickPosY + (player.posY - player.lastTickPosY) * event.getPartialTicks();
-			double interpPosZ = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * event.getPartialTicks();
-
-			GlStateManager.translate(-interpPosX, -interpPosY, -interpPosZ);
-
-			GlStateManager.depthMask(false);
-
-			GlStateManager.disableCull();
-			GlStateManager.enableAlpha();
-			GlStateManager.enableBlend();
-			GlStateManager.blendFunc(GL_SRC_ALPHA, GL_ONE);
-			GlStateManager.enableColorMaterial();
-
-			Tessellator tessellator = Tessellator.getInstance();
-			BufferBuilder vb = tessellator.getBuffer();
-
-			for (int i = 0; i < points.size(); i++) {
-
-				float progress = (bolt.tick / (bolt.maxTick * 1.0f));
-				float beamProgress = 1f - (i / (points.size() - 1.0f));
-
-				if (beamProgress < progress / 2) continue;
-
-				ArrayList<Pair<Vec3d, Vec3d>> beams = points.get(i);
-
-				for (Pair<Vec3d, Vec3d> pair : beams) {
-					Vec3d from = pair.getFirst();
-					Vec3d to = pair.getSecond();
-
-					Vec3d playerEyes = Minecraft.getMinecraft().player.getPositionEyes(event.getPartialTicks());
-					Vec3d normal = (from.subtract(to)).crossProduct(playerEyes.subtract(to)).normalize(); //(b.subtract(a)).crossProduct(c.subtract(a));
-					if (normal.y < 0)
-						normal = normal.scale(-1);
-
-					Color color = new Color(0xDA83FF);
-					int a = (int) (color.getAlpha() * progress);
-					Vec3d x = normal.scale(0.08 * RandUtil.nextDouble(1, 1.5));
-
-					streakBase.bind();
-					vb.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-					pos(vb, from.add(x)).tex(1, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, from.subtract(x)).tex(1, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, to.subtract(x)).tex(0, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, to.add(x)).tex(0, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					tessellator.draw();
-
-					streakCorner.bind();
-					Vec3d moreFrom = from.add(from.subtract(to).normalize().scale(0.1));
-					vb.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-					pos(vb, from.add(x)).tex(1, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, from.subtract(x)).tex(1, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, moreFrom.subtract(x)).tex(0, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, moreFrom.add(x)).tex(0, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					tessellator.draw();
-
-					Vec3d moreTo = to.add(to.subtract(from).normalize().scale(0.1));
-					vb.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-					pos(vb, to.add(x)).tex(1, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, to.subtract(x)).tex(1, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, moreTo.subtract(x)).tex(0, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, moreTo.add(x)).tex(0, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					tessellator.draw();
-
-					streakBase.bind();
-					color = Color.WHITE;
-					x = normal.scale(0.05 * RandUtil.nextDouble(0.3, 0.5));
-					//from = from.add(normal.scale(0.001));
-					//to = to.add(normal.scale(0.001));
-
-					vb.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-					pos(vb, from.add(x)).tex(1, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, from.subtract(x)).tex(1, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, to.subtract(x)).tex(0, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, to.add(x)).tex(0, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					tessellator.draw();
-
-					Vec3d moreFromCore = from.add(from.subtract(to).normalize().scale(0.01));
-					vb.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-					pos(vb, from.add(x)).tex(1, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, from.subtract(x)).tex(1, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, moreFromCore.subtract(x)).tex(0, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, moreFromCore.add(x)).tex(0, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					tessellator.draw();
-
-					Vec3d moreToCore = to.add(to.subtract(from).normalize().scale(0.01));
-					vb.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-					pos(vb, to.add(x)).tex(1, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, to.subtract(x)).tex(1, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, moreToCore.subtract(x)).tex(0, 0).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					pos(vb, moreToCore.add(x)).tex(0, 1).color(color.getRed(), color.getGreen(), color.getBlue(), a).endVertex();
-					tessellator.draw();
+			float progress = Mth.clamp((bolt.tick - partialTicks * SPEED) / bolt.maxTick, 0, 1);
+			int size = bolt.points.size();
+			for (int i = 0; i < size; i++) {
+				if (1f - (i / (size - 1.0f)) < progress / 2) continue;
+				for (Pair<Vec3, Vec3> beam : bolt.points.get(i)) {
+					Vec3 from = beam.getFirst();
+					Vec3 to = beam.getSecond();
+					Vec3 normal = from.subtract(to).cross(eyes.subtract(to)).normalize();
+					Vec3 along = to.subtract(from).normalize();
+					int alpha = (int) (255 * progress);
+					add(lines, ends, from, to, normal.scale(0.08 * RandUtil.nextDouble(1, 1.5)), along.scale(0.1), OUTER, alpha);
+					add(lines, ends, from, to, normal.scale(0.05 * RandUtil.nextDouble(0.3, 0.5)), along.scale(0.01), CORE, alpha);
 				}
 			}
-
-			GlStateManager.depthMask(true);
-
-			GlStateManager.popMatrix();
 		}
+
+		GlStateManager.depthMask(false);
+		GlStateManager.disableCull();
+		GlStateManager.enableBlend();
+		GlStateManager.blendFunc(GL_SRC_ALPHA, GL_ONE);
+		draw(streakBase, lines);
+		draw(streakCorner, ends);
+		GlStateManager.depthMask(true);
+	}
+
+	private static void add(List<Quad> lines, List<Quad> ends, Vec3 from, Vec3 to, Vec3 side, Vec3 cap, int color, int alpha) {
+		lines.add(new Quad(from, to, side, color, alpha));
+		ends.add(new Quad(from, from.subtract(cap), side, color, alpha));
+		ends.add(new Quad(to, to.add(cap), side, color, alpha));
+	}
+
+	private static void draw(Sprite sprite, List<Quad> quads) {
+		if (quads.isEmpty()) return;
+		sprite.bind();
+		Tessellator tessellator = Tessellator.getInstance();
+		BufferBuilder vb = tessellator.getBuffer();
+		vb.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+		for (Quad quad : quads) {
+			vertex(vb, quad, quad.from.add(quad.side), 1, 1);
+			vertex(vb, quad, quad.from.subtract(quad.side), 1, 0);
+			vertex(vb, quad, quad.to.subtract(quad.side), 0, 0);
+			vertex(vb, quad, quad.to.add(quad.side), 0, 1);
+		}
+		tessellator.draw();
+	}
+
+	private static void vertex(BufferBuilder vb, Quad quad, Vec3 pos, int u, int v) {
+		vb.pos(pos.x, pos.y, pos.z).tex(u, v).color(quad.color >> 16 & 255, quad.color >> 8 & 255, quad.color & 255, quad.alpha).endVertex();
 	}
 
 	public static class LightningBolt {
 
-		public final ArrayList<ArrayList<Pair<Vec3d, Vec3d>>> points;
+		public final ArrayList<ArrayList<Pair<Vec3, Vec3>>> points;
 		public final int maxTick;
 		public int tick;
 
-		public LightningBolt(TreeNode<Vec3d> points, int maxTick) {
+		public LightningBolt(TreeNode<Vec3> points, int maxTick) {
 			this.points = new ArrayList<>();
 			this.maxTick = maxTick;
 			this.tick = maxTick;
 
-			Queue<TreeNode<Vec3d>> queue = new LinkedList<>();
-			Queue<TreeNode<Vec3d>> temp = new LinkedList<>();
-			ArrayList<Pair<Vec3d, Vec3d>> frameList = new ArrayList<>();
+			Queue<TreeNode<Vec3>> queue = new LinkedList<>();
+			Queue<TreeNode<Vec3>> temp = new LinkedList<>();
+			ArrayList<Pair<Vec3, Vec3>> frameList = new ArrayList<>();
 
 			queue.add(points);
 
 			while (!queue.isEmpty()) {
-				TreeNode<Vec3d> node = queue.remove();
+				TreeNode<Vec3> node = queue.remove();
 				temp.addAll(node.getChildren());
-				for (TreeNode<Vec3d> child : node.getChildren())
+				for (TreeNode<Vec3> child : node.getChildren())
 					frameList.add(new Pair<>(node.getData(), child.getData()));
 				
 				if (queue.isEmpty()) {

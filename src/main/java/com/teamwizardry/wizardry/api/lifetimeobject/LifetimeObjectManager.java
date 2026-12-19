@@ -1,11 +1,12 @@
 package com.teamwizardry.wizardry.api.lifetimeobject;
 
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraftforge.common.util.Constants;
+import com.teamwizardry.wizardry.Wizardry;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 
 import java.util.*;
 import java.util.function.Consumer;
+import net.minecraft.nbt.Tag;
 
 public final class LifetimeObjectManager<T extends LifetimeObject> {
 	private static final String NBT_KEY_TICK = "tick";
@@ -29,54 +30,69 @@ public final class LifetimeObjectManager<T extends LifetimeObject> {
 		for (Entry entry; ((entry = this.adds.pollFirst()) != null); ) {
 			onChange.accept(true);
 			this.entries.add(entry);
-			entry.object.start();
+			try {
+				entry.object.start();
+			} catch (RuntimeException e) {
+				broken(entry, e);
+			}
 		}
 		for (final Iterator<Entry> it = this.entries.iterator(); it.hasNext(); ) {
 			final Entry entry = it.next();
-			//	Minecraft.getMinecraft().player.sendChatMessage(entry.tick + " / " + this.tick);
-			if (--entry.tick > 0) {
-				entry.object.tick();
-			} else {
+			try {
+				if (--entry.tick > 0) {
+					entry.object.tick();
+					continue;
+				}
 				entry.object.stop();
-				it.remove();
-				onChange.accept(true);
+			} catch (RuntimeException e) {
+				broken(entry, e);
 			}
+			it.remove();
+			onChange.accept(true);
 		}
 		this.tick++;
 	}
 
-	public NBTTagCompound toNbt() {
-		final NBTTagCompound compound = new NBTTagCompound();
-		compound.setLong(NBT_KEY_TICK, this.tick);
-		final NBTTagList entries = new NBTTagList();
-		for (final Entry e : this.entries) {
+	/** These are saved with the level, so one that fails would otherwise crash the game again on every start. */
+	private void broken(Entry entry, RuntimeException e) {
+		Wizardry.LOGGER.error("Removed a broken spell: {}", entry.object, e);
+	}
+
+	public CompoundTag toNbt() {
+		final CompoundTag compound = new CompoundTag();
+		compound.putLong(NBT_KEY_TICK, this.tick);
+		final ListTag entries = new ListTag();
+		final List<Entry> all = new ArrayList<>(this.entries);
+		all.addAll(this.adds);
+		for (final Entry e : all) {
 			this.adapter.toNbt(e.object, nbt -> {
-				final NBTTagCompound entry = new NBTTagCompound();
-				entry.setTag(NBT_KEY_ENTRY_OBJECT, nbt);
-				entry.setLong(NBT_KEY_ENTRY_TICK, e.tick);
-				entries.appendTag(entry);
+				final CompoundTag entry = new CompoundTag();
+				entry.put(NBT_KEY_ENTRY_OBJECT, nbt);
+				entry.putLong(NBT_KEY_ENTRY_TICK, e.tick);
+				entries.add(entry);
 			});
 		}
-		compound.setTag(NBT_KEY_ENTRIES, entries);
+		compound.put(NBT_KEY_ENTRIES, entries);
 		return compound;
 	}
 
-	public void fromNbt(final NBTTagCompound compound) {
+	public void fromNbt(final CompoundTag compound) {
 		this.tick = compound.getLong(NBT_KEY_TICK);
 		this.entries.clear();
-		final NBTTagList entries = compound.getTagList(NBT_KEY_ENTRIES, Constants.NBT.TAG_COMPOUND);
-		for (int i = 0; i < entries.tagCount(); i++) {
-			final NBTTagCompound entry = entries.getCompoundTagAt(i);
-			this.adapter.fromNbt(entry.getCompoundTag(NBT_KEY_ENTRY_OBJECT), obj ->
+		this.adds.clear();
+		final ListTag entries = compound.getList(NBT_KEY_ENTRIES, Tag.TAG_COMPOUND);
+		for (int i = 0; i < entries.size(); i++) {
+			final CompoundTag entry = entries.getCompound(i);
+			this.adapter.fromNbt(entry.getCompound(NBT_KEY_ENTRY_OBJECT), obj ->
 					this.entries.add(new Entry(obj, entry.getLong(NBT_KEY_ENTRY_TICK)))
 			);
 		}
 	}
 
 	public interface Adapter<T extends LifetimeObject> {
-		void toNbt(final T object, final Consumer<NBTTagCompound> consumer);
+		void toNbt(final T object, final Consumer<CompoundTag> consumer);
 
-		void fromNbt(final NBTTagCompound nbt, final Consumer<T> consumer);
+		void fromNbt(final CompoundTag nbt, final Consumer<T> consumer);
 	}
 
 	private final class Entry {

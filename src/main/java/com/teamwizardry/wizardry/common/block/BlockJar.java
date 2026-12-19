@@ -1,198 +1,139 @@
 package com.teamwizardry.wizardry.common.block;
 
-import com.teamwizardry.librarianlib.features.base.ModCreativeTab;
-import com.teamwizardry.librarianlib.features.base.block.tile.BlockModContainer;
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
 import com.teamwizardry.wizardry.api.entity.fairy.FairyData;
 import com.teamwizardry.wizardry.common.entity.EntityFairy;
 import com.teamwizardry.wizardry.common.tile.TileJar;
 import com.teamwizardry.wizardry.init.ModItems;
-import net.minecraft.block.SoundType;
-import net.minecraft.block.material.Material;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemBlock;
-import net.minecraft.item.ItemStack;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.*;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.world.Explosion;
-import net.minecraft.world.IBlockAccess;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import com.teamwizardry.wizardry.lib.features.base.block.tile.BlockModContainer;
+import com.teamwizardry.wizardry.lib.features.base.item.ItemMod;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.common.property.Properties;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
-/**
- * Created by Demoniaque.
- */
+/** A placed jar, which can hold a fairy. */
 public class BlockJar extends BlockModContainer {
-	private static final AxisAlignedBB AABB_JAR = new AxisAlignedBB(0.25, 0, 0.25, 0.75, 0.75, 0.75);
+	public static final IntegerProperty LIGHT = IntegerProperty.create("light", 0, 15);
+	private static final VoxelShape SHAPE = Block.box(4, 0, 4, 12, 12, 12);
 
-	public BlockJar() {
-		super("jar_block", Material.GLASS);
-		setSoundType(SoundType.GLASS);
-		setHardness(0.3f);
-		setResistance(1.5f);
-		setLightOpacity(0);
+	public BlockJar(Properties properties) {
+		super(properties);
+		registerDefaultState(defaultBlockState().setValue(LIGHT, 0));
 	}
 
 	@Override
-	public int getLightValue(@Nonnull IBlockState state, IBlockAccess world, @Nonnull BlockPos pos) {
-		TileEntity entity = world.getTileEntity(pos);
-		if (entity instanceof TileJar) {
-			TileJar jar = (TileJar) entity;
-			return jar.fairy != null ? (int) (5 + 10 * jar.fairy.handler.getMana() / jar.fairy.handler.getMaxMana() * (jar.fairy.isDepressed ? 0 : 1)) : 0;
-		} else return 0;
+	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+		builder.add(LIGHT);
 	}
 
 	@Override
-	public void onBlockPlacedBy(World worldIn, BlockPos pos, IBlockState state, EntityLivingBase placer, ItemStack stack) {
-		TileEntity entity = worldIn.getTileEntity(pos);
-		if (entity instanceof TileJar) {
-			TileJar jar = (TileJar) entity;
-			jar.fairy = FairyData.deserialize(NBTHelper.getCompound(stack, "fairy"));
-			jar.markDirty();
-			worldIn.checkLight(pos);
-		}
+	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+		return new TileJar(pos, state);
 	}
 
-	@Override
-	public ItemStack getPickBlock(IBlockState state, RayTraceResult target, World world, BlockPos pos, EntityPlayer player) {
+	private static void update(Level world, BlockPos pos, TileJar jar) {
+		jar.setChanged();
+		FairyData fairy = jar.fairy;
+		int light = fairy == null ? 0 : fairy.isDepressed ? 5 : (int) (5 + 10 * fairy.handler.getMana() / fairy.handler.getMaxMana());
+		world.setBlockAndUpdate(pos, world.getBlockState(pos).setValue(LIGHT, Mth.clamp(light, 0, 15)));
+	}
+
+	public static void setFairy(Level world, BlockPos pos, TileJar jar, @Nullable FairyData fairy) {
+		jar.fairy = fairy;
+		update(world, pos, jar);
+	}
+
+	private static ItemStack toStack(@Nullable BlockEntity tile) {
 		ItemStack stack = new ItemStack(ModItems.JAR_ITEM);
-		TileEntity entity = world.getTileEntity(pos);
-		if (entity instanceof TileJar) {
-			TileJar jar = (TileJar) entity;
-			if (jar.fairy == null) return stack;
-			stack = new ItemStack(ModItems.JAR_ITEM);
-			stack.setItemDamage(2);
+		if (tile instanceof TileJar jar && jar.fairy != null) {
+			ItemMod.setVariant(stack, 2);
 			NBTHelper.setTag(stack, "fairy", jar.fairy.serializeNBT());
 		}
 		return stack;
 	}
 
 	@Override
-	public void getDrops(NonNullList<ItemStack> drops, IBlockAccess world, BlockPos pos, IBlockState state, int fortune) {
-		drops.clear();
+	public void setPlacedBy(Level world, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+		if (world.isClientSide || !(world.getBlockEntity(pos) instanceof TileJar jar)) return;
+		jar.fairy = FairyData.deserialize(NBTHelper.getCompound(stack, "fairy"));
+		update(world, pos, jar);
 	}
 
 	@Override
-	public void breakBlock(@NotNull World worldIn, @NotNull BlockPos pos, @NotNull IBlockState state) {
-		ItemStack stack = new ItemStack(ModItems.JAR_ITEM);
-		TileEntity entity = worldIn.getTileEntity(pos);
-		if (entity instanceof TileJar) {
-			TileJar jar = (TileJar) entity;
-			if (jar.fairy == null) {
-				return;
+	public ItemStack getCloneItemStack(BlockState state, HitResult target, LevelReader world, BlockPos pos, Player player) {
+		return toStack(world.getBlockEntity(pos));
+	}
+
+	@Override
+	protected void onRemove(BlockState state, Level world, BlockPos pos, BlockState newState, boolean moved) {
+		if (!state.is(newState.getBlock()) && !world.isClientSide) popResource(world, pos, toStack(world.getBlockEntity(pos)));
+		super.onRemove(state, world, pos, newState, moved);
+	}
+
+	@Override
+	protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level world, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+		if (!(world.getBlockEntity(pos) instanceof TileJar jar) || jar.fairy == null) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+
+		if (stack.isEmpty() && player.isShiftKeyDown()) {
+			if (!world.isClientSide) {
+				// The jar has to be empty first, as a full fairy blows it up.
+				FairyData fairy = jar.fairy;
+				setFairy(world, pos, jar, null);
+				release(world, pos, fairy);
 			}
-			stack.setItemDamage(2);
-			NBTHelper.setTag(stack, "fairy", jar.fairy.serializeNBT());
-		}
-		spawnAsEntity(worldIn, pos, stack);
-
-		super.breakBlock(worldIn, pos, state);
-	}
-
-	@Nullable
-	@Override
-	public ItemBlock createItemForm() {
-		return null;
-	}
-
-	@Override
-	public ModCreativeTab getCreativeTab() {
-		return null;
-	}
-
-	@Override
-	public boolean onBlockActivated(World worldIn, BlockPos pos, IBlockState state, EntityPlayer playerIn, EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
-		if (!worldIn.isRemote) {
-			TileEntity tile = worldIn.getTileEntity(pos);
-			if (tile instanceof TileJar) {
-				TileJar jar = (TileJar) tile;
-				if (jar.fairy != null) {
-					ItemStack stack = playerIn.getHeldItem(hand);
-					if (stack.isEmpty() && playerIn.isSneaking()) {
-
-						if (jar.fairy.isDepressed) {
-							ItemStack fairyStack = new ItemStack(ModItems.FAIRY_ITEM);
-							NBTHelper.setCompound(fairyStack, "fairy", jar.fairy.serializeNBT());
-
-							EntityItem entityItem = new EntityItem(worldIn, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, fairyStack);
-							entityItem.setPickupDelay(20);
-							worldIn.spawnEntity(entityItem);
-
-							jar.fairy = null;
-							jar.markDirty();
-
-						} else if (jar.fairy.handler.getMana() >= jar.fairy.handler.getMaxMana()) {
-							EntityFairy entity = new EntityFairy(worldIn, jar.fairy);
-							entity.setPosition(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-
-							worldIn.spawnEntity(entity);
-							Explosion explosion = worldIn.createExplosion(entity, pos.getX(), pos.getY(), pos.getZ(), 10, true);
-							entity.attackEntityFrom(DamageSource.causeExplosionDamage(explosion), 5);
-
-							jar.fairy = null;
-							jar.markDirty();
-
-						} else {
-							EntityFairy entity = new EntityFairy(worldIn, jar.fairy);
-							entity.setPosition(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-
-							worldIn.spawnEntity(entity);
-
-							jar.fairy = null;
-							jar.markDirty();
-						}
-
-						worldIn.notifyBlockUpdate(pos, state, worldIn.getBlockState(pos), 3);
-						worldIn.checkLight(pos);
-						return true;
-
-					} else if (stack.getItem() == ModItems.SKY_DUST && !jar.fairy.isDepressed) {
-						jar.fairy.isDepressed = true;
-						jar.markDirty();
-						stack.shrink(1);
-						worldIn.notifyBlockUpdate(pos, state, worldIn.getBlockState(pos), 3);
-						worldIn.checkLight(pos);
-					}
-				}
+		} else if (stack.is(ModItems.SKY_DUST) && !jar.fairy.isDepressed) {
+			if (!world.isClientSide) {
+				jar.fairy.isDepressed = true;
+				stack.consume(1, player);
+				update(world, pos, jar);
 			}
+		} else return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+		return ItemInteractionResult.sidedSuccess(world.isClientSide);
+	}
+
+	private static void release(Level world, BlockPos pos, FairyData fairy) {
+		Vec3 center = Vec3.atCenterOf(pos);
+		if (fairy.isDepressed) {
+			ItemStack stack = new ItemStack(ModItems.FAIRY_ITEM);
+			NBTHelper.setCompound(stack, "fairy", fairy.serializeNBT());
+			ItemEntity item = new ItemEntity(world, center.x, center.y, center.z, stack);
+			item.setPickUpDelay(20);
+			world.addFreshEntity(item);
+			return;
 		}
-		return false;
-	}
-
-	@Nonnull
-	@SideOnly(Side.CLIENT)
-	public BlockRenderLayer getRenderLayer() {
-		return BlockRenderLayer.TRANSLUCENT;
-	}
-
-	public boolean isFullCube(IBlockState state) {
-		return false;
+		EntityFairy entity = new EntityFairy(world, fairy);
+		entity.setPos(center);
+		world.addFreshEntity(entity);
+		// A fairy that is full of mana is not happy to have been kept in a jar.
+		if (fairy.handler.getMana() >= fairy.handler.getMaxMana()) {
+			world.explode(entity, pos.getX(), pos.getY(), pos.getZ(), 10, Level.ExplosionInteraction.TNT);
+			entity.hurt(world.damageSources().explosion(entity, entity), 5);
+		}
 	}
 
 	@Override
-	public boolean isOpaqueCube(IBlockState state) {
-		return false;
-	}
-
-	@Override
-	public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess source, BlockPos pos) {
-		return AABB_JAR;
-	}
-
-	@Nullable
-	@Override
-	public TileEntity createTileEntity(@Nonnull World world, @Nonnull IBlockState iBlockState) {
-		return new TileJar();
+	protected VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
+		return SHAPE;
 	}
 }

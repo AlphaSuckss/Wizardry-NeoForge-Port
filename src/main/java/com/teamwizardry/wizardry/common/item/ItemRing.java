@@ -1,41 +1,34 @@
 package com.teamwizardry.wizardry.common.item;
 
-import com.teamwizardry.librarianlib.features.base.item.ItemMod;
 import com.teamwizardry.wizardry.api.item.INacreProduct;
-import net.minecraft.creativetab.CreativeTabs;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.NonNullList;
-import net.minecraft.world.World;
+import com.teamwizardry.wizardry.lib.features.base.item.ItemMod;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.property.Properties;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.List;
 
-/**
- * Created by Demoniaque on 6/13/2016.
- */
 public class ItemRing extends ItemMod implements INacreProduct {
-
 	public ItemRing() {
-		super("ring", "ring", "ring_pearl");
+		super("ring", new Properties(), "ring", "ring_pearl");
 	}
 
 	@Override
-	public void onUpdate(ItemStack stack, World worldIn, Entity entityIn, int itemSlot, boolean isSelected) {
-		colorableOnUpdate(stack, worldIn);
+	public void onUpdate(ItemStack stack, Level world, @Nullable Entity entity, int slot, boolean selected) {
+		colorableOnUpdate(stack, world);
 	}
 
 	@Override
-	public boolean onEntityItemUpdate(EntityItem entityItem) {
-		colorableOnEntityItemUpdate(entityItem);
-
-		return super.onEntityItemUpdate(entityItem);
+	public boolean onEntityItemUpdate(ItemStack stack, ItemEntity entity) {
+		colorableOnEntityItemUpdate(entity);
+		return false;
 	}
 
 	@Override
-	public void getSubItems(@Nullable CreativeTabs tab, @Nonnull NonNullList<ItemStack> subItems) {
-		if (isInCreativeTab(tab))
-			subItems.add(new ItemStack(this));
+	public void getSubItems(List<ItemStack> stacks) {
+		stacks.add(new ItemStack(this));
 	}
 }

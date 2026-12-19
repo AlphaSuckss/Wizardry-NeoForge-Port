@@ -1,22 +1,21 @@
 package com.teamwizardry.wizardry.crafting.mana;
 
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.fluids.Fluid;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.Fluid;
 
 import java.util.List;
 
 public abstract class FluidCraftInstance {
-	protected String name;
-	protected int maxDuration;
+	protected final String name;
+	protected final int maxDuration;
+	protected final Fluid fluid;
 	protected int currentDuration;
-	protected Fluid fluid;
 
-	public FluidCraftInstance(String name, int maxDuration, Fluid fluid) {
+	protected FluidCraftInstance(String name, int maxDuration, Fluid fluid) {
 		this.name = name;
 		this.maxDuration = maxDuration;
-		this.currentDuration = 0;
 		this.fluid = fluid;
 	}
 
@@ -24,23 +23,23 @@ public abstract class FluidCraftInstance {
 		return fluid;
 	}
 
-	public abstract boolean isValid(World world, BlockPos pos, List<EntityItem> items);
+	public abstract boolean isValid(Level world, BlockPos pos, List<ItemEntity> items);
 
-	public void tick(World world, BlockPos pos, List<EntityItem> items) {
+	public void tick(Level world, BlockPos pos, List<ItemEntity> items) {
 		currentDuration++;
 	}
 
-	public abstract void finish(World world, BlockPos pos, List<EntityItem> items);
+	public abstract void finish(Level world, BlockPos pos, List<ItemEntity> items);
 
 	public boolean isFinished() {
 		return currentDuration >= maxDuration;
 	}
 
-	public boolean equals(FluidCraftInstance other) {
-		return other.name.equals(name);
+	public boolean isNamed(String name) {
+		return this.name.equals(name);
 	}
 
-	public boolean isInstant() {
-		return maxDuration == 0;
+	public boolean isSame(FluidCraftInstance other) {
+		return other.name.equals(name);
 	}
 }

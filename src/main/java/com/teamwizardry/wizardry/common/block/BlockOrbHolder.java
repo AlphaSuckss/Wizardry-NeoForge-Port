@@ -1,102 +1,53 @@
 package com.teamwizardry.wizardry.common.block;
 
-import com.teamwizardry.librarianlib.features.base.block.tile.BlockModContainer;
-import com.teamwizardry.wizardry.client.render.block.TileOrbHolderRenderer;
 import com.teamwizardry.wizardry.common.tile.TileOrbHolder;
 import com.teamwizardry.wizardry.init.ModItems;
-import net.minecraft.block.SoundType;
-import net.minecraft.block.material.Material;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.BlockRenderLayer;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumHand;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.IBlockAccess;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.client.registry.ClientRegistry;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import com.teamwizardry.wizardry.lib.features.base.block.tile.BlockModContainer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.common.property.Properties;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
-import javax.annotation.Nullable;
-
-/**
- * Created by Demoniaque on 5/7/2016.
- */
 public class BlockOrbHolder extends BlockModContainer {
+	private static final VoxelShape SHAPE = Block.box(2, 0, 2, 14, 12, 14);
 
-	private static final AxisAlignedBB AABB_PEARL_HOLDER = new AxisAlignedBB(0.125, 0, 0.125, 0.875, 0.75, 0.875);
-
-	public BlockOrbHolder() {
-		super("pearl_holder", Material.WOOD);
-		setSoundType(SoundType.WOOD);
-		setHardness(2.0f);
-		setResistance(15.0f);
-	}
-
-	@SideOnly(Side.CLIENT)
-	public void initModel() {
-		ClientRegistry.bindTileEntitySpecialRenderer(TileOrbHolder.class, new TileOrbHolderRenderer());
+	public BlockOrbHolder(Properties properties) {
+		super(properties);
 	}
 
 	@Override
-	public boolean onBlockActivated(World worldIn, BlockPos pos, IBlockState state, EntityPlayer playerIn, EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
-		ItemStack heldItem = playerIn.getHeldItem(hand);
+	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+		return new TileOrbHolder(pos, state);
+	}
 
-		TileOrbHolder te = getTE(worldIn, pos);
-
-		if (!te.containsCell()) {
-			if (heldItem.getItem() == ModItems.ORB || heldItem.getItem() == ModItems.PEARL_NACRE) {
-				te.setItemStack(heldItem.copy());
-				te.getItemStack().setCount(1);
-				heldItem.shrink(1);
-			} else return false;
-
-		} else {
-			ItemStack stack = te.getItemStack().copy();
-
-			te.setItemStack(ItemStack.EMPTY);
-			if (playerIn.inventory.addItemStackToInventory(stack)) playerIn.openContainer.detectAndSendChanges();
-			else {
-				EntityItem entityItem = new EntityItem(worldIn, pos.getX(), pos.getY() + 1, pos.getZ(), stack);
-				worldIn.spawnEntity(entityItem);
-			}
+	@Override
+	protected ItemInteractionResult useItemOn(ItemStack held, BlockState state, Level world, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+		if (!(world.getBlockEntity(pos) instanceof TileOrbHolder tile)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+		if (!tile.containsCell()) {
+			if (!held.is(ModItems.ORB) && !held.is(ModItems.PEARL_NACRE)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+			if (!world.isClientSide) tile.setItemStack(held.split(1));
+		} else if (!world.isClientSide) {
+			ItemStack stack = tile.getItemStack().copy();
+			tile.setItemStack(ItemStack.EMPTY);
+			ItemHandlerHelper.giveItemToPlayer(player, stack);
 		}
-		te.markDirty();
-		return true;
-	}
-
-	private TileOrbHolder getTE(World world, BlockPos pos) {
-		return (TileOrbHolder) world.getTileEntity(pos);
-	}
-
-	@Nullable
-	@Override
-	public TileEntity createTileEntity(World world, IBlockState iBlockState) {
-		return new TileOrbHolder();
+		tile.setChanged();
+		return ItemInteractionResult.sidedSuccess(world.isClientSide);
 	}
 
 	@Override
-	public boolean canRenderInLayer(IBlockState state, BlockRenderLayer layer) {
-		return layer == BlockRenderLayer.CUTOUT;
-	}
-
-	@Override
-	public boolean isFullCube(IBlockState state) {
-		return false;
-	}
-
-	@Override
-	public boolean isOpaqueCube(IBlockState blockState) {
-		return false;
-	}
-
-	@Override
-	public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess source, BlockPos pos) {
-		return AABB_PEARL_HOLDER;
+	protected VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
+		return SHAPE;
 	}
 }

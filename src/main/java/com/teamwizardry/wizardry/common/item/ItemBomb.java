@@ -1,40 +1,31 @@
 package com.teamwizardry.wizardry.common.item;
 
-import com.teamwizardry.librarianlib.features.base.item.ItemMod;
 import com.teamwizardry.wizardry.common.entity.EntityBomb;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.EnumActionResult;
-import net.minecraft.util.EnumHand;
-import net.minecraft.world.World;
-
-import javax.annotation.Nonnull;
+import com.teamwizardry.wizardry.lib.features.base.item.ItemMod;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.property.Properties;
 
 public class ItemBomb extends ItemMod {
-
 	public ItemBomb() {
-		super("bomb", "vortex_bomb", "repulsion_bomb");
-		setMaxStackSize(1);
+		super("bomb", new Properties().stacksTo(1), "vortex_bomb", "repulsion_bomb");
 	}
 
-	@Nonnull
 	@Override
-	public ActionResult<ItemStack> onItemRightClick(World world, EntityPlayer player, @Nonnull EnumHand hand) {
-		ItemStack stack = player.getHeldItem(hand);
-
-		if (!world.isRemote) {
+	public InteractionResultHolder<ItemStack> onItemRightClick(Level world, Player player, InteractionHand hand) {
+		ItemStack stack = player.getItemInHand(hand);
+		if (!world.isClientSide) {
 			EntityBomb bomb = new EntityBomb(world, player);
-			bomb.setBombItem(stack);
-			bomb.setPosition(player.posX, player.posY + player.eyeHeight, player.posZ);
-			bomb.shoot(player, player.rotationPitch, player.rotationYaw, 0.0f, 1.5f, 1.0f);
-			stack.shrink(1);
-			world.spawnEntity(bomb);
-			bomb.velocityChanged = true;
+			bomb.setBombItem(stack.copyWithCount(1));
+			bomb.setPos(player.getX(), player.getEyeY(), player.getZ());
+			bomb.shootFromRotation(player, player.getXRot(), player.getYRot(), 0, 1.5f, 1);
+			world.addFreshEntity(bomb);
+			stack.consume(1, player);
 		}
-
-		player.getCooldownTracker().setCooldown(this, 20);
-
-		return new ActionResult<>(EnumActionResult.PASS, stack);
+		player.getCooldowns().addCooldown(this, 20);
+		return InteractionResultHolder.sidedSuccess(stack, world.isClientSide);
 	}
 }

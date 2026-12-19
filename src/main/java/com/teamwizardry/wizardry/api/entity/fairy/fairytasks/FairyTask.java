@@ -1,9 +1,10 @@
 package com.teamwizardry.wizardry.api.entity.fairy.fairytasks;
 
 import com.teamwizardry.wizardry.common.entity.EntityFairy;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -33,34 +34,13 @@ public abstract class FairyTask {
 
 	@Nullable
 	protected static EntityFairy getChainedFairy(EntityFairy fairy) {
-		UUID attachedUUID = fairy.getChainedFairy();
-
-		List<Entity> list = fairy.world.loadedEntityList;
-		for (Entity entity : list) {
-			if (entity instanceof EntityFairy && entity.getUniqueID().equals(attachedUUID)) {
-				if (entity.isDead) continue;
-
-				return (EntityFairy) entity;
-			}
-		}
-
-		return null;
+		UUID attached = fairy.getChainedFairy();
+		return attached != null && fairy.level() instanceof ServerLevel world && world.getEntity(attached) instanceof EntityFairy other && !other.isRemoved() ? other : null;
 	}
 
 	protected static boolean isPriorityTaken(EntityFairy fairy) {
-		UUID attachedUUID = fairy.getChainedFairy();
-
-		List<Entity> list = fairy.world.loadedEntityList;
-		for (Entity entity : list) {
-			if (entity instanceof EntityFairy && entity.getUniqueID().equals(attachedUUID)) {
-				if (entity.isDead) continue;
-
-				EntityFairy attachedFairy = (EntityFairy) entity;
-				return attachedFairy.fairyTaskController.getTask().getPriority() > fairy.fairyTaskController.getTask().getPriority();
-			}
-		}
-
-		return false;
+		EntityFairy attached = getChainedFairy(fairy);
+		return attached != null && attached.fairyTaskController.getTask().getPriority() > fairy.fairyTaskController.getTask().getPriority();
 	}
 
 	public abstract void onForceTrigger(EntityFairy fairy);
@@ -72,5 +52,5 @@ public abstract class FairyTask {
 	 * @param targetBlock The target block configured to. Can be null (target entity instead).
 	 * @param lookVec     The target look vector set to. This can be the same as before, but can also change.
 	 */
-	public abstract void onConfigure(EntityFairy fairy, @Nullable BlockPos targetBlock, @Nullable Entity targetEntity, Vec3d lookVec);
+	public abstract void onConfigure(EntityFairy fairy, @Nullable BlockPos targetBlock, @Nullable Entity targetEntity, Vec3 lookVec);
 }

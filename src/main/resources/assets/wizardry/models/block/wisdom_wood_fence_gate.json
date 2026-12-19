@@ -1,0 +1,6 @@
+{
+	"parent": "minecraft:block/template_fence_gate",
+	"textures": {
+		"texture": "wizardry:blocks/wisdom_wood_planks"
+	}
+}

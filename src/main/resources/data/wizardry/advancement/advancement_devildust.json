@@ -1,0 +1,27 @@
+{
+	"display": {
+		"icon": {
+			"id": "wizardry:devil_dust"
+		},
+		"title": {
+			"translate": "advancement.wizardry.devildust"
+		},
+		"description": {
+			"translate": "advancement.wizardry.devildust.desc",
+			"italic": true
+		}
+	},
+	"parent": "wizardry:advancement_book",
+	"criteria": {
+		"craft_devil_dust": {
+			"trigger": "minecraft:inventory_changed",
+			"conditions": {
+				"items": [
+					{
+						"items": "wizardry:devil_dust"
+					}
+				]
+			}
+		}
+	}
+}

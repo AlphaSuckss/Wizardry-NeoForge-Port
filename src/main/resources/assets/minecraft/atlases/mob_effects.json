@@ -1,0 +1,24 @@
+{
+	"sources": [
+		{
+			"type": "minecraft:single",
+			"resource": "minecraft:mob_effect/jump_boost",
+			"sprite": "wizardry:bouncing"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "minecraft:mob_effect/speed",
+			"sprite": "wizardry:grace"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "minecraft:mob_effect/water_breathing",
+			"sprite": "wizardry:suffocate"
+		},
+		{
+			"type": "minecraft:single",
+			"resource": "minecraft:mob_effect/slowness",
+			"sprite": "wizardry:time_lock"
+		}
+	]
+}

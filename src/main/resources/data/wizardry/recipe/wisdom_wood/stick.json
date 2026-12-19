@@ -1,0 +1,17 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		"A",
+		"A"
+	],
+	"key": {
+		"A": {
+			"item": "wizardry:wisdom_wood_planks"
+		}
+	},
+	"result": {
+		"id": "wizardry:wisdom_stick",
+		"count": 4
+	}
+}

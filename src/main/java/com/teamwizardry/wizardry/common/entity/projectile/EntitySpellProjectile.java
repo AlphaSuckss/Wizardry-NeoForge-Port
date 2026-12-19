@@ -1,12 +1,5 @@
 package com.teamwizardry.wizardry.common.entity.projectile;
 
-import com.teamwizardry.librarianlib.features.base.entity.EntityMod;
-import com.teamwizardry.librarianlib.features.math.interpolate.StaticInterp;
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
-import com.teamwizardry.librarianlib.features.particle.ParticleBuilder;
-import com.teamwizardry.librarianlib.features.particle.ParticleSpawner;
-import com.teamwizardry.librarianlib.features.particle.functions.InterpColorHSV;
-import com.teamwizardry.librarianlib.features.utilities.client.ClientRunnable;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.NBTConstants;
 import com.teamwizardry.wizardry.api.spell.SpellData;
@@ -16,319 +9,189 @@ import com.teamwizardry.wizardry.api.util.RayTrace;
 import com.teamwizardry.wizardry.api.util.interp.InterpScale;
 import com.teamwizardry.wizardry.common.module.shapes.IShapeOverrides;
 import com.teamwizardry.wizardry.common.network.PacketExplode;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.MoverType;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.datasync.DataParameter;
-import net.minecraft.network.datasync.DataSerializers;
-import net.minecraft.network.datasync.EntityDataManager;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.network.NetworkRegistry;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import com.teamwizardry.wizardry.init.ModEntities;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.StaticInterp;
+import com.teamwizardry.wizardry.lib.features.network.NetworkRegistry;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleBuilder;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleSpawner;
+import com.teamwizardry.wizardry.lib.features.particle.functions.InterpColorHSV;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
 import java.util.List;
 
-import static com.teamwizardry.wizardry.api.spell.SpellData.DefaultKeys.LOOK;
+public class EntitySpellProjectile extends Entity {
+	private static final EntityDataAccessor<CompoundTag> SPELL_DATA = SynchedEntityData.defineId(EntitySpellProjectile.class, EntityDataSerializers.COMPOUND_TAG);
+	private static final EntityDataAccessor<CompoundTag> SPELL_RING = SynchedEntityData.defineId(EntitySpellProjectile.class, EntityDataSerializers.COMPOUND_TAG);
+	private static final EntityDataAccessor<Boolean> RENDER = SynchedEntityData.defineId(EntitySpellProjectile.class, EntityDataSerializers.BOOLEAN);
+	private float speed;
+	private float gravity;
+	private float distance;
 
-/**
- * Created by Demoniaque.
- */
-public class EntitySpellProjectile extends EntityMod {
-
-	public static final DataParameter<NBTTagCompound> SPELL_DATA = EntityDataManager.createKey(EntitySpellProjectile.class, DataSerializers.COMPOUND_TAG);
-	public static final DataParameter<NBTTagCompound> SPELL_RING = EntityDataManager.createKey(EntitySpellProjectile.class, DataSerializers.COMPOUND_TAG);
-	public static final DataParameter<Float> SPEED = EntityDataManager.createKey(EntitySpellProjectile.class, DataSerializers.FLOAT);
-	public static final DataParameter<Float> GRAVITY = EntityDataManager.createKey(EntitySpellProjectile.class, DataSerializers.FLOAT);
-	public static final DataParameter<Float> DIST = EntityDataManager.createKey(EntitySpellProjectile.class, DataSerializers.FLOAT);
-	public static final DataParameter<Boolean> RENDER = EntityDataManager.createKey(EntitySpellProjectile.class, DataSerializers.BOOLEAN);
-
-	public EntitySpellProjectile(World world) {
-		super(world);
-		setSize(0.5F, 0.5F);
-		isImmuneToFire = true;
-
-		if (world.isRemote)
-			setRenderDistanceWeight(30);
+	public EntitySpellProjectile(EntityType<? extends EntitySpellProjectile> type, Level level) {
+		super(type, level);
 	}
 
-	public EntitySpellProjectile(World world, SpellRing spellRing, SpellData spellData, float dist, float speed, float gravity, boolean render) {
-		super(world);
-		setSize(2.0F, 2.0F);
-		isImmuneToFire = true;
-
-		setSpellData(spellData);
-		setSpellRing(spellRing);
-		setSpeed(speed);
-		setDistance(dist);
-		setGravity(gravity);
-		setRender(render);
-
-		if (world.isRemote)
-			setRenderDistanceWeight(30);
+	public EntitySpellProjectile(Level level, SpellRing spellRing, SpellData spellData, float dist, float speed, float gravity, boolean render) {
+		this(ModEntities.SPELL_PROJECTILE, level, spellRing, spellData, dist, speed, gravity, render);
 	}
 
-	@Nullable
-	@Override
-	public AxisAlignedBB getCollisionBox(Entity entityIn) {
-		return getEntityBoundingBox();
+	protected EntitySpellProjectile(EntityType<? extends EntitySpellProjectile> type, Level level, SpellRing spellRing, SpellData spellData, float dist, float speed, float gravity, boolean render) {
+		this(type, level);
+		this.speed = speed;
+		this.gravity = gravity;
+		distance = dist;
+		entityData.set(SPELL_DATA, spellData.serializeNBT());
+		entityData.set(SPELL_RING, spellRing.serializeNBT());
+		entityData.set(RENDER, render);
 	}
 
 	@Override
-	protected void entityInit() {
-		this.getDataManager().register(SPELL_DATA, new NBTTagCompound());
-		this.getDataManager().register(SPELL_RING, new NBTTagCompound());
-		this.getDataManager().register(SPEED, 0f);
-		this.getDataManager().register(DIST, 0f);
-		this.getDataManager().register(GRAVITY, 0f);
-		this.getDataManager().register(RENDER, true);
+	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+		builder.define(SPELL_DATA, new CompoundTag());
+		builder.define(SPELL_RING, new CompoundTag());
+		builder.define(RENDER, true);
 	}
+
+	/** Read once, until the server sends something else. */
+	private CompoundTag dataTag, ringTag;
+	private SpellData spellData;
+	private SpellRing spellRing;
 
 	protected SpellData getSpellData() {
-		NBTTagCompound compound = getDataManager().get(SPELL_DATA);
-		return SpellData.deserializeData(compound);
-	}
-
-	protected void setSpellData(SpellData data) {
-		getDataManager().set(SPELL_DATA, data.serializeNBT());
-		getDataManager().setDirty(SPELL_DATA);
+		CompoundTag tag = entityData.get(SPELL_DATA);
+		if (tag != dataTag) {
+			spellData = SpellData.deserializeData(tag);
+			dataTag = tag;
+		}
+		return spellData;
 	}
 
 	protected SpellRing getSpellRing() {
-		NBTTagCompound compound = getDataManager().get(SPELL_RING);
-		return SpellRing.deserializeRing(compound);
-	}
-
-	protected void setSpellRing(SpellRing ring) {
-		getDataManager().set(SPELL_RING, ring.serializeNBT());
-		getDataManager().setDirty(SPELL_RING);
-	}
-
-	protected float getSpeed() {
-		return getDataManager().get(SPEED);
-	}
-
-	protected void setSpeed(float speed) {
-		getDataManager().set(SPEED, speed);
-		getDataManager().setDirty(SPEED);
-	}
-
-	protected float getGravity() {
-		return getDataManager().get(GRAVITY);
-	}
-
-	protected void setGravity(float gravity) {
-		getDataManager().set(GRAVITY, gravity);
-		getDataManager().setDirty(GRAVITY);
-	}
-
-	protected float getDistance() {
-		return getDataManager().get(DIST);
-	}
-
-	protected void setDistance(float dist) {
-		getDataManager().set(DIST, dist);
-		getDataManager().setDirty(DIST);
-	}
-
-	protected boolean doesRender() {
-		return getDataManager().get(RENDER);
-	}
-
-	protected void setRender(boolean render) {
-		getDataManager().set(RENDER, render);
-		getDataManager().setDirty(RENDER);
+		CompoundTag tag = entityData.get(SPELL_RING);
+		if (tag != ringTag) {
+			spellRing = SpellRing.deserializeRing(tag);
+			ringTag = tag;
+		}
+		return spellRing;
 	}
 
 	@Override
-	public void onUpdate() {
-		super.onUpdate();
-		if (isDead) return;
-
+	public void tick() {
+		super.tick();
+		if (isRemoved()) return;
+		if (entityData.get(SPELL_RING).isEmpty() || getSpellRing().getModule() == null) {
+			if (!level().isClientSide) discard();
+			return;
+		}
 		SpellRing spellRing = getSpellRing();
 		SpellData spellData = getSpellData();
 
-		if (spellRing == null || spellData == null) {
-			setDead();
-			world.removeEntity(this);
+		if (level().isClientSide) {
+			if (entityData.get(RENDER)) tickParticles(spellRing, spellData);
 			return;
 		}
 
-		if (world.isRemote && doesRender()) {
-			ClientRunnable.run(new ClientRunnable() {
-				@Override
-				@SideOnly(Side.CLIENT)
-				public void runIfClient() {
-					IShapeOverrides overrides = spellRing.getOverrideHandler().getConsumerInterface(IShapeOverrides.class);
-					if (overrides.onRenderProjectile(world, spellData, spellRing))
-						return;
-
-					ParticleBuilder glitter = new ParticleBuilder(10);
-					glitter.setRender(new ResourceLocation(Wizardry.MODID, NBTConstants.MISC.SPARKLE_BLURRED));
-					glitter.enableMotionCalculation();
-					glitter.setCollision(true);
-					glitter.setCanBounce(true);
-					glitter.setColorFunction(new InterpColorHSV(spellRing.getPrimaryColor(), spellRing.getSecondaryColor()));
-					glitter.setAcceleration(new Vec3d(0, -0.015, 0));
-					ParticleSpawner.spawn(glitter, world, new StaticInterp<>(getPositionVector().add(new Vec3d(motionX, motionY, motionZ))), 5, 0, (aFloat, particleBuilder) -> {
-						particleBuilder.setScaleFunction(new InterpScale((float) RandUtil.nextDouble(0.3, 0.8), 0));
-						particleBuilder.setLifetime(RandUtil.nextInt(40, 60));
-						particleBuilder.addMotion(new Vec3d(
-								RandUtil.nextDouble(-0.03, 0.03),
-								RandUtil.nextDouble(-0.01, 0.05),
-								RandUtil.nextDouble(-0.03, 0.03)
-						));
-					});
-
-					glitter.disableMotionCalculation();
-					glitter.setMotion(Vec3d.ZERO);
-					ParticleSpawner.spawn(glitter, world, new StaticInterp<>(getPositionVector()), 5, 0, (aFloat, particleBuilder) -> {
-						particleBuilder.setScaleFunction(new InterpScale(RandUtil.nextFloat(1f, 2), 0));
-						particleBuilder.setLifetime(RandUtil.nextInt(5, 10));
-					});
-				}
-			});
-			return;
-		}
-
-		Vec3d origin = spellData.getOrigin(world);
-
-		rotationPitch = spellData.getPitch();
-		rotationYaw = spellData.getYaw();
-		Vec3d look = spellData.getData(LOOK);
-
+		Vec3 origin = spellData.getOrigin(level());
+		setXRot(spellData.getPitch());
+		setYRot(spellData.getYaw());
+		Vec3 look = spellData.getData(SpellData.DefaultKeys.LOOK);
 		if (look == null) {
-			setDead();
-			world.removeEntity(this);
+			discard();
 			return;
 		}
 
-		if (origin == null || getDistance() < getDistance(origin.x, origin.y, origin.z)) {
-			spellData.processBlock(getPosition(), EnumFacing.getFacingFromVector((float) look.x, (float) look.y, (float) look.z), getPositionVector());
+		if (origin == null || position().distanceTo(origin) > distance) {
+			spellData.processBlock(blockPosition(), Direction.getNearest(look.x, look.y, look.z), position());
 			goBoom(spellRing, spellData);
 			return;
 		}
 
-		if (collided) {
-		    RayTraceResult result = new RayTrace(world, look, getPositionVector(), 5)
-                    .setEntityFilter(input -> input != this && !input.isEntityEqual(spellData.getCaster(world)))
-                    .trace();
-            spellData.processTrace(result, getPositionVector());
-            goBoom(spellRing, spellData);
-            return;
-		}
-
-		float speed = getSpeed();
-		// MOVE //
-		motionX += ((look.x * speed) - motionX);
-		motionY += ((look.y * speed) - motionY);
-		motionZ += ((look.z * speed) - motionZ);
-
-		// GRAVITY
-		//if (getDistanceSq(origin.x, origin.y, origin.z) > 4)
-		//motionY -= gravity;
-
-		move(MoverType.SELF, motionX, motionY, motionZ);
-
-		List<Entity> entities = world.getEntitiesWithinAABBExcludingEntity(this, getEntityBoundingBox());
-		if (!entities.isEmpty()) {
-			Entity caster = spellData.getCaster(world);
-
-			// Don't collide with other spell projectiles
-			for (Entity entity : entities) {
-				if (entity == caster) return;
-				if (entity instanceof EntitySpellProjectile) return;
-				spellData.processEntity(entity, false);
-			}
-
-			RayTraceResult result = new RayTrace(world, look, getPositionVector(), 1)
-					.setEntityFilter(input -> input != this && !input.isEntityEqual(spellData.getCaster(world)))
-					.trace();
-			spellData.processTrace(result, getPositionVector());
-
+		Entity caster = spellData.getCaster(level());
+		if (horizontalCollision || verticalCollision) {
+			spellData.processTrace(new RayTrace(level(), look, position(), 5).setEntityFilter(entity -> entity != this && entity != caster).trace(), position());
 			goBoom(spellRing, spellData);
+			return;
 		}
+
+		setDeltaMovement(look.scale(speed));
+		move(MoverType.SELF, getDeltaMovement());
+
+		// Mobs do not have to be hit exactly, and spell projectiles pass through each other.
+		List<Entity> entities = level().getEntities(this, getBoundingBox().inflate(0.75, 0.5, 0.75), entity -> entity != caster && !(entity instanceof EntitySpellProjectile) && entity.isAlive() && !entity.isSpectator() && (caster == null || !entity.isPassengerOfSameVehicle(caster)));
+		if (entities.isEmpty()) return;
+		for (Entity entity : entities) spellData.processEntity(entity, false);
+		HitResult result = new RayTrace(level(), look, position(), 1).setEntityFilter(entity -> entity != this && entity != caster).trace();
+		if (result instanceof EntityHitResult) spellData.processTrace(result, position());
+		goBoom(spellRing, spellData);
 	}
 
-	/**
-	 * Called when the projectile entity hits another block or entity, or reaches the end of its path.
-	 *
-	 * @param data The {@link SpellData} attached to the spell.
-	 */
+	protected void tickParticles(SpellRing spellRing, SpellData spellData) {
+		IShapeOverrides overrides = spellRing.getOverrideHandler().getConsumerInterface(IShapeOverrides.class);
+		if (overrides.onRenderProjectile(level(), spellData, spellRing)) return;
+
+		ParticleBuilder glitter = new ParticleBuilder(10);
+		glitter.setRender(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
+		glitter.enableMotionCalculation();
+		glitter.setCollision(true);
+		glitter.setCanBounce(true);
+		glitter.setColorFunction(new InterpColorHSV(spellRing.getPrimaryColor(), spellRing.getSecondaryColor()));
+		glitter.setAcceleration(new Vec3(0, -0.015, 0));
+		ParticleSpawner.spawn(glitter, level(), new StaticInterp<>(position().add(getDeltaMovement())), 5, 0, (i, build) -> {
+			build.setScaleFunction(new InterpScale((float) RandUtil.nextDouble(0.3, 0.8), 0));
+			build.setLifetime(RandUtil.nextInt(40, 60));
+			build.addMotion(new Vec3(RandUtil.nextDouble(-0.03, 0.03), RandUtil.nextDouble(-0.01, 0.05), RandUtil.nextDouble(-0.03, 0.03)));
+		});
+
+		glitter.disableMotionCalculation();
+		glitter.setMotion(Vec3.ZERO);
+		ParticleSpawner.spawn(glitter, level(), new StaticInterp<>(position()), 5, 0, (i, build) -> {
+			build.setScaleFunction(new InterpScale(RandUtil.nextFloat(1f, 2), 0));
+			build.setLifetime(RandUtil.nextInt(5, 10));
+		});
+	}
+
 	protected void goBoom(SpellRing spellRing, SpellData data) {
-		motionX = 0;
-		motionY = 0;
-		motionZ = 0;
-
-		if (spellRing.getChildRing() != null)
-			spellRing.getChildRing().runSpellRing(world, data, true);
-
-		if (doesRender())
-			PacketHandler.NETWORK.sendToAllAround(new PacketExplode(getPositionVector(), spellRing.getPrimaryColor(), spellRing.getSecondaryColor(), 0.3, 0.3, RandUtil.nextInt(30, 50), 10, 25, true),
-					new NetworkRegistry.TargetPoint(world.provider.getDimension(), posX, posY, posZ, 512));
-
-		setDead();
-		world.removeEntity(this);
-	}
-
-	@SideOnly(Side.CLIENT)
-	public boolean isInRangeToRenderDist(double distance) {
-		return distance < 4096.0D;
-	}
-
-	@SideOnly(Side.CLIENT)
-	public boolean isInRangeToRender3d(double x, double y, double z) {
-		return super.isInRangeToRender3d(x, y, z);
+		setDeltaMovement(Vec3.ZERO);
+		if (spellRing.getChildRing() != null) spellRing.getChildRing().runSpellRing(level(), data, true);
+		if (entityData.get(RENDER))
+			PacketHandler.NETWORK.sendToAllAround(new PacketExplode(position(), spellRing.getPrimaryColor(), spellRing.getSecondaryColor(), 0.3, 0.3, RandUtil.nextInt(30, 50), 10, 25, true), new NetworkRegistry.TargetPoint(level(), position(), 512));
+		discard();
 	}
 
 	@Override
-	public boolean canBeCollidedWith() {
-		return true;
+	public boolean shouldRenderAtSqrDistance(double distance) {
+		return distance < 4096;
 	}
 
 	@Override
-	public void readCustomNBT(@Nonnull NBTTagCompound compound) {
-		if (compound.hasKey("spell_ring")) {
-			setSpellRing(SpellRing.deserializeRing(compound.getCompoundTag("spell_ring")));
-		}
-
-		if (world != null && compound.hasKey("spell_data")) {
-			setSpellData(SpellData.deserializeData(compound.getCompoundTag("spell_data")));
-		}
-
-		if (compound.hasKey("gravity")) {
-			setGravity(compound.getFloat("gravity"));
-		}
-
-		if (compound.hasKey("speed")) {
-			setSpeed(compound.getFloat("speed"));
-		}
-
-		if (compound.hasKey("distance")) {
-			setDistance(compound.getFloat("distance"));
-		}
+	protected void readAdditionalSaveData(CompoundTag compound) {
+		entityData.set(SPELL_RING, compound.getCompound("spell_ring"));
+		entityData.set(SPELL_DATA, compound.getCompound("spell_data"));
+		entityData.set(RENDER, compound.getBoolean("render"));
+		gravity = compound.getFloat("gravity");
+		speed = compound.getFloat("speed");
+		distance = compound.getFloat("distance");
 	}
 
 	@Override
-	public void writeCustomNBT(@Nonnull NBTTagCompound compound) {
-
-		// Stupid Wawla, refusing to fix their problems...
-		// https://github.com/micdoodle8/Galacticraft/commit/543e6afad64e51b02252a07489d0832fb93faa8d
-		// https://github.com/Darkhax-Minecraft/WAWLA/issues/75
-		if (world.isRemote) return;
-
-		compound.setTag("spell_ring", getSpellRing().serializeNBT());
-		compound.setTag("spell_data", getSpellData().serializeNBT());
-
-		compound.setDouble("distance", getDistance());
-		compound.setDouble("speed", getSpeed());
-		compound.setDouble("gravity", getGravity());
+	protected void addAdditionalSaveData(CompoundTag compound) {
+		compound.put("spell_ring", entityData.get(SPELL_RING).copy());
+		compound.put("spell_data", entityData.get(SPELL_DATA).copy());
+		compound.putBoolean("render", entityData.get(RENDER));
+		compound.putFloat("gravity", gravity);
+		compound.putFloat("speed", speed);
+		compound.putFloat("distance", distance);
 	}
 }

@@ -1,12 +1,12 @@
 package com.teamwizardry.wizardry.api.item.pearlswapping;
 
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
 import com.teamwizardry.wizardry.api.ConfigValues;
 import com.teamwizardry.wizardry.init.ModItems;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemHandlerHelper;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
@@ -79,9 +79,8 @@ public interface IPearlStorageHolder {
 		IItemHandler handler = getPearls(holder);
 		if (handler == null) return false;
 
-		if (getPearlCount(holder) > ConfigValues.pearlBeltInvSize) return false;
 
-		ItemHandlerHelper.insertItem(handler, pearl, false);
+		if (!ItemHandlerHelper.insertItem(handler, pearl, false).isEmpty()) return false;
 
 		if (sort)
 			sortInv(handler);
@@ -95,12 +94,12 @@ public interface IPearlStorageHolder {
 	 * <p>
 	 * returns if any pearls were succeed in to indicate that the storage holder has been updated.
 	 */
-	default boolean succPearls(EntityPlayer player) {
-		ItemStack belt = player.getHeldItemMainhand();
+	default boolean succPearls(Player player) {
+		ItemStack belt = player.getMainHandItem();
 		if (isDisabled(belt)) return false;
 
 		boolean changed = false;
-		for (ItemStack stack : player.inventory.mainInventory)
+		for (ItemStack stack : player.getInventory().items)
 			if (stack.getItem() == ModItems.PEARL_NACRE)
 				if (NBTHelper.getBoolean(stack, "infused", false)) {
 					if (getPearlCount(belt) >= ConfigValues.pearlBeltInvSize) break;

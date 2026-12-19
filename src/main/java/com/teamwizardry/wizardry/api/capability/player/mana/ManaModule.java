@@ -1,17 +1,29 @@
 package com.teamwizardry.wizardry.api.capability.player.mana;
 
-import com.teamwizardry.librarianlib.features.base.block.tile.TileMod;
-import com.teamwizardry.librarianlib.features.base.block.tile.module.ModuleCapability;
-import org.jetbrains.annotations.NotNull;
+import com.teamwizardry.wizardry.lib.features.base.block.tile.TileMod;
+import com.teamwizardry.wizardry.lib.features.base.block.tile.module.ITileModule;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 
-/**
- * @author WireSegal
- * Created at 12:20 PM on 3/24/18.
- */
-public class ManaModule extends ModuleCapability<CustomManaCapability> {
+public class ManaModule implements ITileModule {
+	private final CustomManaCapability handler;
 
-	public ManaModule(CustomManaCapability capability) {
-		super(ManaCapabilityProvider.MANA_CAPABILITY, capability);
+	public ManaModule(CustomManaCapability handler) {
+		this.handler = handler;
+	}
+
+	public CustomManaCapability getHandler() {
+		return handler;
+	}
+
+	@Override
+	public CompoundTag write(HolderLookup.Provider registries) {
+		return handler.serializeNBT();
+	}
+
+	@Override
+	public void read(CompoundTag tag, HolderLookup.Provider registries) {
+		handler.deserializeNBT(tag);
 	}
 
 	@Override
@@ -20,7 +32,7 @@ public class ManaModule extends ModuleCapability<CustomManaCapability> {
 	}
 
 	@Override
-	public float getComparatorOutput(@NotNull TileMod tile) {
-		return (float) (getHandler().getMana() / getHandler().getMaxMana());
+	public float getComparatorOutput(TileMod tile) {
+		return handler.getMaxMana() <= 0 ? 0 : (float) (handler.getMana() / handler.getMaxMana());
 	}
 }

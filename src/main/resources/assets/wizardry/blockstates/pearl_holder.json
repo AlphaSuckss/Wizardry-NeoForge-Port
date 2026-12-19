@@ -1,7 +1,7 @@
 {
-  "variants": {
-    "normal": {
-      "model": "wizardry:pearl_holder"
-    }
-  }
+	"variants": {
+		"": {
+			"model": "wizardry:block/pearl_holder"
+		}
+	}
 }

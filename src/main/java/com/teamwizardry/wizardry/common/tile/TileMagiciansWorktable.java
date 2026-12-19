@@ -1,61 +1,40 @@
 package com.teamwizardry.wizardry.common.tile;
 
-import com.teamwizardry.librarianlib.features.autoregister.TileRegister;
-import com.teamwizardry.librarianlib.features.base.block.tile.TileMod;
-import com.teamwizardry.librarianlib.features.saving.Save;
-import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.spell.CommonWorktableModule;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.util.math.BlockPos;
+import com.teamwizardry.wizardry.init.ModTiles;
+import com.teamwizardry.wizardry.lib.features.base.block.tile.TileMod;
+import com.teamwizardry.wizardry.lib.features.saving.Save;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.level.block.state.BlockState;
 
-import javax.annotation.Nonnull;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * Created by Demoniaque.
- */
-@TileRegister(Wizardry.MODID + ":magicians_worktable")
 public class TileMagiciansWorktable extends TileMod {
-
 	@Save
 	public BlockPos linkedTable;
 	@Save
-	public NBTTagList commonModules;
+	public ListTag commonModules;
 
-	public void setCommonModules(@Nonnull Set<CommonWorktableModule> commonModules) {
-		NBTTagList commonList = new NBTTagList();
-		for (CommonWorktableModule commonModule : commonModules) {
-			commonList.appendTag(commonModule.serializeNBT());
-		}
-		this.commonModules = commonList;
+	public TileMagiciansWorktable(BlockPos pos, BlockState state) {
+		super(ModTiles.MAGICIANS_WORKTABLE, pos, state);
+	}
+
+	public void setCommonModules(Set<CommonWorktableModule> commonModules) {
+		ListTag commonList = new ListTag();
+		for (CommonWorktableModule commonModule : commonModules) commonList.add(commonModule.serializeNBT());
+		setCommonModules(commonList);
+	}
+
+	public void setCommonModules(ListTag commonModules) {
+		this.commonModules = commonModules;
 		markDirty();
 	}
 
 	public Set<CommonWorktableModule> getCommonModules() {
-		Set<CommonWorktableModule> commonModules = new HashSet<>();
-
-		if (this.commonModules != null) {
-			for (NBTBase base : this.commonModules) {
-				if (base instanceof NBTTagCompound) {
-					NBTTagCompound compound = (NBTTagCompound) base;
-
-					CommonWorktableModule commonModule = CommonWorktableModule.deserailize(compound);
-					if (commonModule.module == null) continue;
-
-					commonModules.add(commonModule);
-				}
-			}
-		}
-
-		return commonModules;
-	}
-
-	public void setCommonModules(NBTTagList commonModules) {
-		this.commonModules = commonModules;
-		markDirty();
-		world.notifyBlockUpdate(pos, world.getBlockState(pos), world.getBlockState(pos), 3);
+		return new HashSet<>(CommonWorktableModule.readList(commonModules));
 	}
 }

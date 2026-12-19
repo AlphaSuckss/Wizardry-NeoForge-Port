@@ -1,0 +1,11 @@
+{
+	"duration": 0,
+	"harp": false,
+	"input": {
+		"tag": "minecraft:fence_gates"
+	},
+	"output": {
+		"id": "wizardry:wisdom_wood_fence_gate",
+		"count": 1
+	}
+}

@@ -1,13 +1,13 @@
 package com.teamwizardry.wizardry.api.item.halo;
 
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.Level;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
 import java.util.function.BiConsumer;
 
 public class HaloInfusionItem {
@@ -17,7 +17,7 @@ public class HaloInfusionItem {
 
 	public HaloInfusionItem(ItemStack stack) {
 		this.stack = stack;
-		this.nbtName = stack.getTranslationKey();
+		this.nbtName = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
 	}
 
 	public HaloInfusionItem(Item item) {
@@ -36,12 +36,11 @@ public class HaloInfusionItem {
 		return nbtName;
 	}
 
-	@SideOnly(Side.CLIENT)
-	public BiConsumer<Vec3d, World> getRenderer() {
+	@OnlyIn(Dist.CLIENT)
+	public BiConsumer<Vec3, Level> getRenderer() {
 		return HaloInfusionItemRenderers.getHaloRenderer(this);
 	}
 
-	@Nonnull
 	public static HaloInfusionItem deserialize(String nbtName) {
 		for (HaloInfusionItem haloInfusionItem : HaloInfusionItemRegistry.getItems()) {
 			if (haloInfusionItem.getNbtName().equalsIgnoreCase(nbtName)) {
@@ -51,8 +50,8 @@ public class HaloInfusionItem {
 		return HaloInfusionItemRegistry.EMPTY;
 	}
 
-	@SideOnly(Side.CLIENT)
-	public void render(World world, Vec3d pos) {
+	@OnlyIn(Dist.CLIENT)
+	public void render(Level world, Vec3 pos) {
 		getRenderer().accept(pos, world);
 	}
 }

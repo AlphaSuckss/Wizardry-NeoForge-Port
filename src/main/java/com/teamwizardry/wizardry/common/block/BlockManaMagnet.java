@@ -1,60 +1,30 @@
 package com.teamwizardry.wizardry.common.block;
 
-import com.teamwizardry.librarianlib.features.base.block.tile.BlockModContainer;
-import com.teamwizardry.wizardry.client.render.block.TileManaMagnetRenderer;
 import com.teamwizardry.wizardry.common.tile.TileManaMagnet;
-import net.minecraft.block.SoundType;
-import net.minecraft.block.material.Material;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.IBlockAccess;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.client.registry.ClientRegistry;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.Nullable;
+import com.teamwizardry.wizardry.lib.features.base.block.tile.BlockModContainer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.common.property.Properties;
 
-import javax.annotation.Nonnull;
-
-/**
- * Created by Demoniaque on 9/4/2016.
- */
 public class BlockManaMagnet extends BlockModContainer {
+	private static final VoxelShape SHAPE = Block.box(1, 0, 1, 15, 9, 15);
 
-	private static final AxisAlignedBB AABB_MANA_MAGNET = new AxisAlignedBB(0.0625, 0, 0.0625, 0.9375, 0.5625, 0.9375);
-
-	public BlockManaMagnet() {
-		super("mana_magnet", Material.WOOD);
-		setHardness(2.0f);
-		setResistance(15.0f);
-		setSoundType(SoundType.WOOD);
+	public BlockManaMagnet(Properties properties) {
+		super(properties);
 	}
 
 	@Override
-	public boolean isOpaqueCube(IBlockState state) {
-		return false;
+	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+		return new TileManaMagnet(pos, state);
 	}
 
 	@Override
-	public boolean isFullCube(IBlockState state) {
-		return false;
-	}
-
-	@Override
-	public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess source, BlockPos pos) {
-		return AABB_MANA_MAGNET;
-	}
-
-	@SideOnly(Side.CLIENT)
-	public void initModel() {
-		ClientRegistry.bindTileEntitySpecialRenderer(TileManaMagnet.class, new TileManaMagnetRenderer());
-	}
-
-	@Nullable
-	@Override
-	public TileEntity createTileEntity(@Nonnull World world, @Nonnull IBlockState state) {
-		return new TileManaMagnet();
+	protected VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
+		return SHAPE;
 	}
 }

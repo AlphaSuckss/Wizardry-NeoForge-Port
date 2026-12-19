@@ -1,34 +1,35 @@
 package com.teamwizardry.wizardry.client.render.entity;
 
 import com.teamwizardry.wizardry.common.entity.EntityBackupZombie;
-import net.minecraft.client.model.ModelZombie;
-import net.minecraft.client.renderer.entity.RenderBiped;
-import net.minecraft.client.renderer.entity.RenderManager;
-import net.minecraft.client.renderer.entity.layers.LayerBipedArmor;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.client.model.AbstractZombieModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.resources.ResourceLocation;
 
-import javax.annotation.Nonnull;
+public class RenderSummonZombie extends HumanoidMobRenderer<EntityBackupZombie, RenderSummonZombie.ZombieModel> {
+	private static final ResourceLocation TEXTURE = ResourceLocation.withDefaultNamespace("textures/entity/zombie/zombie.png");
 
-public class RenderSummonZombie extends RenderBiped<EntityBackupZombie> {
-	private static final ResourceLocation ZOMBIE_TEXTURES = new ResourceLocation("textures/entity/zombie/zombie.png");
-
-	public RenderSummonZombie(RenderManager renderManagerIn) {
-		super(renderManagerIn, new ModelSummonZombie(), 0.5F);
-		LayerBipedArmor layerbipedarmor = new LayerBipedArmor(this) {
-			@Override
-			protected void initArmor() {
-				this.modelLeggings = new ModelZombie(0.5F, true);
-				this.modelArmor = new ModelZombie(1.0F, true);
-			}
-		};
-		this.addLayer(layerbipedarmor);
+	public RenderSummonZombie(EntityRendererProvider.Context context) {
+		super(context, new ZombieModel(context.bakeLayer(ModelLayers.ZOMBIE)), 0.5f);
+		addLayer(new HumanoidArmorLayer<>(this, new ZombieModel(context.bakeLayer(ModelLayers.ZOMBIE_INNER_ARMOR)), new ZombieModel(context.bakeLayer(ModelLayers.ZOMBIE_OUTER_ARMOR)), context.getModelManager()));
 	}
 
-	/**
-	 * Returns the location of an entity's texture. Doesn't seem to be called unless you call Render.bindEntityTexture.
-	 */
 	@Override
-	protected ResourceLocation getEntityTexture(@Nonnull EntityBackupZombie entity) {
-		return ZOMBIE_TEXTURES;
+	public ResourceLocation getTextureLocation(EntityBackupZombie entity) {
+		return TEXTURE;
+	}
+
+	public static class ZombieModel extends AbstractZombieModel<EntityBackupZombie> {
+		public ZombieModel(ModelPart root) {
+			super(root);
+		}
+
+		@Override
+		public boolean isAggressive(EntityBackupZombie zombie) {
+			return zombie.isArmsRaised();
+		}
 	}
 }

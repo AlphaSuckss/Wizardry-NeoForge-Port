@@ -1,6 +1,8 @@
 package com.teamwizardry.wizardry.common.module.effects;
 
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import com.teamwizardry.wizardry.api.spell.IOverrideCooldown;
 import com.teamwizardry.wizardry.api.spell.SpellData;
 import com.teamwizardry.wizardry.api.spell.SpellRing;
@@ -10,22 +12,20 @@ import com.teamwizardry.wizardry.api.spell.module.IModuleEffect;
 import com.teamwizardry.wizardry.api.spell.module.ModuleInstanceEffect;
 import com.teamwizardry.wizardry.client.fx.LibParticles;
 import com.teamwizardry.wizardry.init.ModSounds;
-import com.teamwizardry.wizardry.proxy.CommonProxy;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.ItemStack;
-import net.minecraft.network.play.server.SPacketEntityVelocity;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
-
-import javax.annotation.Nonnull;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
 
 import static com.teamwizardry.wizardry.api.spell.SpellData.DefaultKeys.LOOK;
 
@@ -41,12 +41,12 @@ public class ModuleEffectLeap implements IModuleEffect, IOverrideCooldown {
 	}
 
 	@Override
-	public int getNewCooldown(World world, @Nonnull SpellData spell, SpellRing ring) {
+	public int getNewCooldown(Level world, SpellData spell, SpellRing ring) {
 		Entity target = spell.getCaster(world);
-		if (!(target instanceof EntityLivingBase))
+		if (!(target instanceof LivingEntity))
 			return 50;
 
-		ItemStack stack = ((EntityLivingBase) target).getHeldItemMainhand();
+		ItemStack stack = ((LivingEntity) target).getMainHandItem();
 
 		if (stack.isEmpty()
 				|| !NBTHelper.hasNBTEntry(stack, "jump_count")
@@ -70,53 +70,51 @@ public class ModuleEffectLeap implements IModuleEffect, IOverrideCooldown {
 	}
 
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Vec3d lookVec = spell.getData(LOOK);
+	public boolean run(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
+		Vec3 lookVec = spell.getData(LOOK);
 		Entity target = spell.getVictim(world);
 
-		if (!(target instanceof EntityLivingBase)) return true;
+		if (!(target instanceof LivingEntity)) return true;
 
-		ItemStack stack = ((EntityLivingBase) target).getHeldItemMainhand();
+		ItemStack stack = ((LivingEntity) target).getMainHandItem();
 		if (stack.isEmpty()) return true;
 		if (lookVec == null) return true;
 
-		if (!target.hasNoGravity()) {
+		if (!target.isNoGravity()) {
 			double potency = spellRing.getAttributeValue(world, AttributeRegistry.POTENCY, spell);
 			if (!spellRing.taxCaster(world, spell, true)) return false;
 
-			if (!NBTHelper.hasNBTEntry(stack, "jump_count")
+			if (target instanceof Player && (!NBTHelper.hasNBTEntry(stack, "jump_count")
 					|| !NBTHelper.hasNBTEntry(stack, "max_jumps")
-					|| !NBTHelper.hasNBTEntry(stack, "jump_timer")) {
+					|| !NBTHelper.hasNBTEntry(stack, "jump_timer"))) {
 				NBTHelper.setInt(stack, "jump_count", (int) potency);
 				NBTHelper.setInt(stack, "max_jumps", (int) potency);
-				NBTHelper.setInt(stack, "jump_timer", 200);
+				NBTHelper.setLong(stack, "jump_timer", world.getGameTime() + 200);
 			}
 
-			target.motionX += lookVec.x;
-			target.motionY += 0.65;
-			target.motionZ += lookVec.z;
+			target.setDeltaMovement(target.getDeltaMovement().x + (lookVec.x), target.getDeltaMovement().y, target.getDeltaMovement().z);
+			target.setDeltaMovement(target.getDeltaMovement().x, target.getDeltaMovement().y + (0.65), target.getDeltaMovement().z);
+			target.setDeltaMovement(target.getDeltaMovement().x, target.getDeltaMovement().y, target.getDeltaMovement().z + (lookVec.z));
 
-			target.velocityChanged = true;
-			target.fallDistance /= (1 + MathHelper.ceil(spellRing.getAttributeValue(world, AttributeRegistry.POTENCY, spell) / 8));
+			target.hurtMarked = true;
+			target.fallDistance /= (1 + Mth.ceil(spellRing.getAttributeValue(world, AttributeRegistry.POTENCY, spell) / 8));
 
-			if (target instanceof EntityPlayerMP)
-				((EntityPlayerMP) target).connection.sendPacket(new SPacketEntityVelocity(target));
-			world.playSound(null, target.getPosition(), ModSounds.FLY, CommonProxy.SoundCategory_WizardryGeneral, 1, 1);
+			world.playSound(null, target.blockPosition(), ModSounds.FLY, SoundSource.NEUTRAL, 1, 1);
 		}
 		return true;
 	}
 
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceEffect instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Vec3d position = spell.getTarget(world);
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceEffect instance, SpellData spell, SpellRing spellRing) {
+		Vec3 position = spell.getTarget(world);
 		Entity entityHit = spell.getVictim(world);
 
 		if (position == null) return;
 		if (entityHit == null) return;
 
-		if (!entityHit.hasNoGravity()) {
-			Vec3d normal = new Vec3d(entityHit.motionX, entityHit.motionY, entityHit.motionZ).normalize().scale(1 / 2.0);
+		if (!entityHit.isNoGravity()) {
+			Vec3 normal = new Vec3(entityHit.getDeltaMovement().x, entityHit.getDeltaMovement().y, entityHit.getDeltaMovement().z).normalize().scale(1 / 2.0);
 
 			LibParticles.AIR_THROTTLE(world, position, normal, instance.getPrimaryColor(), instance.getSecondaryColor(), 0.5);
 
@@ -124,19 +122,16 @@ public class ModuleEffectLeap implements IModuleEffect, IOverrideCooldown {
 	}
 
 	@SubscribeEvent
-	public void tickEntity(LivingEvent.LivingUpdateEvent event) {
-		ItemStack stack = event.getEntityLiving().getHeldItemMainhand();
-		if (stack.isEmpty()) return;
+	public void tickPlayer(PlayerTickEvent.Pre event) {
+		Player player = event.getEntity();
+		if (player.level().isClientSide) return;
+		ItemStack stack = player.getMainHandItem();
+		if (stack.isEmpty() || !NBTHelper.hasNBTEntry(stack, "jump_timer")) return;
 
-		if (NBTHelper.hasNBTEntry(stack, "jump_timer")) {
-			int x = NBTHelper.getInt(stack, "jump_timer", 0);
-
-			if (x <= 0 || event.getEntityLiving().collidedVertically) {
-				NBTHelper.removeNBTEntry(stack, "jump_timer");
-				NBTHelper.removeNBTEntry(stack, "jump_count");
-				NBTHelper.removeNBTEntry(stack, "max_jumps");
-
-			} else NBTHelper.setInt(stack, "jump_timer", x - 1);
-		}
+		long left = NBTHelper.getLong(stack, "jump_timer", 0) - player.level().getGameTime();
+		if (left > 0 && left <= 200 && !player.verticalCollision) return;
+		NBTHelper.removeNBTEntry(stack, "jump_timer");
+		NBTHelper.removeNBTEntry(stack, "jump_count");
+		NBTHelper.removeNBTEntry(stack, "max_jumps");
 	}
 }

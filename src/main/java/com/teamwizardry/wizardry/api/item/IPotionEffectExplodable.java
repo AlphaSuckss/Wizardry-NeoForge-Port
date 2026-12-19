@@ -1,14 +1,16 @@
 package com.teamwizardry.wizardry.api.item;
 
-import com.teamwizardry.librarianlib.features.utilities.client.ClientRunnable;
 import com.teamwizardry.wizardry.client.fx.LibParticles;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.potion.Potion;
-import net.minecraft.potion.PotionEffect;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import com.teamwizardry.wizardry.lib.features.utilities.client.ClientRunnable;
+import net.minecraft.core.Holder;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,31 +21,16 @@ import java.util.Random;
  */
 public interface IPotionEffectExplodable {
 
-	List<Integer> potions = new ArrayList<>();
+	List<Holder<MobEffect>> POTIONS = List.of(MobEffects.MOVEMENT_SPEED, MobEffects.DIG_SPEED, MobEffects.DAMAGE_BOOST, MobEffects.JUMP, MobEffects.DAMAGE_RESISTANCE, MobEffects.FIRE_RESISTANCE, MobEffects.HEALTH_BOOST);
 
 	default void explode(Entity entityIn) {
-		if (potions.isEmpty()) {
-			potions.add(1);
-			potions.add(3);
-			potions.add(5);
-			potions.add(8);
-			potions.add(11);
-			potions.add(12);
-			potions.add(21);
-		}
 
 		Random rand = new Random();
 		int range = 5;
-		List<EntityLivingBase> entities = entityIn.world.getEntitiesWithinAABB(EntityLivingBase.class, new AxisAlignedBB(entityIn.posX - range, entityIn.posY - range, entityIn.posZ - range, entityIn.posX + range, entityIn.posY + range, entityIn.posZ + range));
-		for (EntityLivingBase e : entities)
-			e.addPotionEffect(new PotionEffect(Potion.getPotionById(potions.get(rand.nextInt(potions.size()))), rand.nextInt(30) * 20, rand.nextInt(2) + 1));
+		List<LivingEntity> entities = entityIn.level().getEntitiesOfClass(LivingEntity.class, new AABB(entityIn.getX() - range, entityIn.getY() - range, entityIn.getZ() - range, entityIn.getX() + range, entityIn.getY() + range, entityIn.getZ() + range));
+		for (LivingEntity e : entities)
+			e.addEffect(new MobEffectInstance(POTIONS.get(rand.nextInt(POTIONS.size())), (rand.nextInt(30) + 1) * 20, rand.nextInt(2) + 1));
 
-		ClientRunnable.run(new ClientRunnable() {
-			@Override
-			@SideOnly(Side.CLIENT)
-			public void runIfClient() {
-				LibParticles.FIZZING_EXPLOSION(entityIn.world, entityIn.getPositionVector());
-			}
-		});
+		ClientRunnable.run(() -> LibParticles.FIZZING_EXPLOSION(entityIn.level(), entityIn.position()));
 	}
 }

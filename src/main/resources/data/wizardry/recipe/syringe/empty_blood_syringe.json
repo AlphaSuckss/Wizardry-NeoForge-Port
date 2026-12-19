@@ -1,0 +1,17 @@
+{
+	"type": "minecraft:crafting_shapeless",
+	"category": "misc",
+	"ingredients": [
+		{
+			"type": "neoforge:components",
+			"items": "wizardry:syringe",
+			"components": {
+				"wizardry:variant": 3
+			}
+		}
+	],
+	"result": {
+		"id": "wizardry:syringe",
+		"count": 1
+	}
+}

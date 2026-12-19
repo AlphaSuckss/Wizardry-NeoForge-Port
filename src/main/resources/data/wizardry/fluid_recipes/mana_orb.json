@@ -1,0 +1,21 @@
+{
+	"duration": 0,
+	"harp": false,
+	"input": {
+		"type": "neoforge:components",
+		"items": "wizardry:orb",
+		"components": {
+			"wizardry:variant": 0
+		}
+	},
+	"output": {
+		"id": "wizardry:orb",
+		"count": 1,
+		"components": {
+			"wizardry:variant": 1,
+			"wizardry:mana": {
+				"mana": 100.0
+			}
+		}
+	}
+}

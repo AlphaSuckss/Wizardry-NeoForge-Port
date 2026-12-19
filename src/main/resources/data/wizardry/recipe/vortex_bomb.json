@@ -1,0 +1,19 @@
+{
+	"type": "minecraft:crafting_shapeless",
+	"category": "misc",
+	"ingredients": [
+		{
+			"item": "wizardry:devil_dust"
+		},
+		{
+			"item": "minecraft:paper"
+		},
+		{
+			"tag": "c:gunpowders"
+		}
+	],
+	"result": {
+		"id": "wizardry:bomb",
+		"count": 1
+	}
+}

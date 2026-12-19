@@ -1,12 +1,15 @@
 package com.teamwizardry.wizardry.api;
 
-import com.teamwizardry.librarianlib.features.config.ConfigProperty;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import com.teamwizardry.wizardry.lib.features.config.ConfigProperty;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-@SideOnly(Side.CLIENT)
+@OnlyIn(Dist.CLIENT)
 public class ClientConfigValues
 {
+	@ConfigProperty(category = "general", comment = "If enabled, will inform you of new updates to the mod.")
+	public static boolean versionCheckerEnabled = true;
+
 	@ConfigProperty(category = "render", comment = "If enabled, the crude halo will render.")
 	public static boolean renderCrudeHalo = true;
 

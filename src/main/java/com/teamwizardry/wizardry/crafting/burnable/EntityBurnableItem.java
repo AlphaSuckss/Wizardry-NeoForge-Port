@@ -1,84 +1,97 @@
 package com.teamwizardry.wizardry.crafting.burnable;
 
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.init.Items;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.crafting.Ingredient;
-import net.minecraft.util.DamageSource;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.Loader;
+import com.teamwizardry.wizardry.init.ModEntities;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.level.Level;
+import net.neoforged.fml.ModList;
 
-import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.Map;
 
-public class EntityBurnableItem extends EntityItem {
+/** An item on the ground that a fire turns into something else instead of destroying it. */
+public class EntityBurnableItem extends ItemEntity {
+	@Nullable
 	private FireRecipe recipe;
-	private boolean hasBurned;
+	/** Resting items only notice the fire they are in every few ticks. */
+	private static final int BURN_TICKS = 5;
+	private int burnTicks;
 
-	public EntityBurnableItem(World world) {
-		super(world);
-		this.isImmuneToFire = true;
+	public EntityBurnableItem(EntityType<? extends EntityBurnableItem> type, Level level) {
+		super(type, level);
 	}
 
-	public EntityBurnableItem(World world, double x, double y, double z) {
-		super(world, x, y, z);
-		this.isImmuneToFire = true;
+	public EntityBurnableItem(Level level, double x, double y, double z, ItemStack stack) {
+		this(ModEntities.BURNABLE_ITEM, level);
+		setPos(x, y, z);
+		setItem(stack);
 	}
 
-	public EntityBurnableItem(World world, double x, double y, double z, ItemStack stack) {
-		super(world, x, y, z, stack);
-		this.isImmuneToFire = true;
+	@Nullable
+	private static FireRecipe findRecipe(ItemStack stack) {
+		if (stack.isEmpty() || stack.is(Items.REDSTONE) && ModList.get().isLoaded("fluxnetworks")) return null;
+		for (Map.Entry<Ingredient, FireRecipe> entry : FireRecipes.RECIPES.entrySet())
+			if (entry.getKey().test(stack) && !ItemStack.isSameItem(entry.getValue().output, stack)) return entry.getValue();
+		return null;
 	}
 
 	public static boolean isBurnable(ItemStack stack) {
-		return !stack.isEmpty() &&
-				(stack.getItem() != Items.REDSTONE || !Loader.isModLoaded("fluxnetworks")) &&
-				FireRecipes.RECIPES.keySet().stream().anyMatch(item -> item.apply(stack));
+		return findRecipe(stack) != null;
 	}
 
 	@Override
-	public void onUpdate() {
-		super.onUpdate();
-		if (recipe == null)
-			return;
-		if (hasBurned) {
-			hasBurned = false;
-			recipe.tick(world, this.getPosition());
-			if (recipe.isFinished()) {
-				this.setItem(recipe.finish(this));
-				this.setPickupDelay(5);
-				this.motionY = 0.8;
-			}
-		} else {
+	public void tick() {
+		super.tick();
+		if (recipe == null || level().isClientSide) return;
+		if (burnTicks <= 0) {
 			recipe.reset();
+			return;
 		}
+		burnTicks--;
+		recipe.tick(level(), blockPosition());
+		if (!recipe.isFinished()) return;
+		ItemStack done = recipe.finish(this);
+		// A stack of blocks can make more than one stack. Larger ones cannot be saved.
+		while (done.getCount() > done.getMaxStackSize()) {
+			EntityBurnableItem more = new EntityBurnableItem(level(), getX(), getY(), getZ(), done.split(done.getMaxStackSize()));
+			more.setPickUpDelay(5);
+			more.setDeltaMovement(random.nextGaussian() * 0.1, 0.8, random.nextGaussian() * 0.1);
+			level().addFreshEntity(more);
+		}
+		setItem(done);
+		setPickUpDelay(5);
+		setDeltaMovement(getDeltaMovement().x, 0.8, getDeltaMovement().z);
 	}
 
 	@Override
-	public boolean isEntityInvulnerable(@Nonnull DamageSource source) {
-		if (source.isFireDamage()) {
-			hasBurned = true;
+	public boolean isInvulnerableTo(DamageSource source) {
+		if (source.is(DamageTypeTags.IS_FIRE)) {
+			burnTicks = BURN_TICKS;
 			return true;
 		}
-		return super.isEntityInvulnerable(source);
+		return super.isInvulnerableTo(source);
 	}
 
 	@Override
-	public void setItem(@Nonnull ItemStack stack) {
+	public void lavaHurt() {
+		burnTicks = BURN_TICKS;
+	}
+
+	@Override
+	public void setItem(ItemStack stack) {
 		super.setItem(stack);
-		Map.Entry<Ingredient, FireRecipe> recipeEntry =
-				FireRecipes.RECIPES.entrySet().stream()
-						.filter(item -> item.getKey().apply(stack) && !Ingredient.fromStacks(item.getValue().output).apply(stack))
-						.findFirst().orElse(null);
-
-		if (recipeEntry != null)
-			recipe = recipeEntry.getValue();
-		else
-			recipe = null;
+		FireRecipe found = findRecipe(stack);
+		// Each item burns on its own clock.
+		recipe = found == null ? null : found.copy();
 	}
 
 	@Override
-	public boolean isBurning() {
+	public boolean isOnFire() {
 		return false;
 	}
 }

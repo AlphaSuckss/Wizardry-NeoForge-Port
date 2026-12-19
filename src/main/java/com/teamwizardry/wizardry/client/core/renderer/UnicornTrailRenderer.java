@@ -2,164 +2,91 @@ package com.teamwizardry.wizardry.client.core.renderer;
 
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.common.entity.EntityUnicorn;
+import com.teamwizardry.wizardry.lib.gl.BufferBuilder;
+import com.teamwizardry.wizardry.lib.gl.DefaultVertexFormats;
+import com.teamwizardry.wizardry.lib.gl.GlStateManager;
+import com.teamwizardry.wizardry.lib.gl.Tessellator;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.client.event.RenderWorldLastEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.lwjgl.opengl.GL11;
 
-import javax.annotation.Nonnull;
-import java.awt.*;
-import java.util.*;
-import java.util.List;
-
-import static org.lwjgl.opengl.GL11.GL_ONE;
-import static org.lwjgl.opengl.GL11.GL_SRC_ALPHA;
+import java.awt.Color;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
+ * The rainbow behind unicorns that move.
  * Created by Demoniaque.
  */
-@Mod.EventBusSubscriber(modid = Wizardry.MODID, value = Side.CLIENT)
-public class UnicornTrailRenderer {
+@EventBusSubscriber(modid = Wizardry.MODID, value = Dist.CLIENT)
+public final class UnicornTrailRenderer {
+	private static final int LIFETIME = 500;
+	private static final double MIN_SPEED = 0.05;
+	private static final Map<EntityUnicorn, Deque<Point>> TRAILS = new HashMap<>();
 
-	public static WeakHashMap<EntityUnicorn, List<Point>> positions = new WeakHashMap<>();
-
-	private static BufferBuilder pos(BufferBuilder vb, Vec3d pos) {
-		return vb.pos(pos.x, pos.y, pos.z);
+	private record Point(Vec3 left, Vec3 right, long time) {
 	}
 
-	@SideOnly(Side.CLIENT)
+	private UnicornTrailRenderer() {
+	}
+
 	@SubscribeEvent
-	public static void tick(TickEvent.ClientTickEvent event) {
-		if (event.phase != TickEvent.Phase.END) return;
-		World world = Minecraft.getMinecraft().world;
-		if (world == null) return;
+	public static void tick(ClientTickEvent.Post event) {
+		Minecraft mc = Minecraft.getInstance();
+		TRAILS.keySet().removeIf(unicorn -> unicorn.isRemoved() || unicorn.level() != mc.level);
+		if (mc.level == null || mc.isPaused()) return;
+		long time = mc.level.getGameTime();
+		for (Entity entity : mc.level.entitiesForRendering()) {
+			if (!(entity instanceof EntityUnicorn unicorn)) continue;
+			Deque<Point> trail = TRAILS.computeIfAbsent(unicorn, key -> new ArrayDeque<>());
+			while (!trail.isEmpty() && time - trail.getFirst().time > LIFETIME) trail.removeFirst();
 
-		List<EntityUnicorn> unicorns = world.getEntities(EntityUnicorn.class, input -> true);
-
-		for (EntityUnicorn unicorn : unicorns) {
-			if (unicorn == null) continue;
-			if (unicorn.isDead) {
-				positions.remove(unicorn);
-				break;
-			}
-
-			positions.putIfAbsent(unicorn, new ArrayList<>());
-
-			List<Point> poses = positions.get(unicorn);
-
-			if ((poses.size() >= 1000 || world.getTotalWorldTime() % 20 == 0) && !poses.isEmpty()) {
-				poses.remove(0);
-			}
-
-			double mot = 0.05;
-			if (poses.size() < 1000) {
-				if (unicorn.motionX >= mot || unicorn.motionX <= -mot
-						|| unicorn.motionY >= mot || unicorn.motionY <= -mot
-						|| unicorn.motionZ >= mot || unicorn.motionZ <= -mot) {
-
-					Vec3d backCenter = unicorn.getPositionVector();
-					Vec3d look = new Vec3d(unicorn.motionX, unicorn.motionY, unicorn.motionZ).normalize();
-					backCenter = backCenter.add(look.scale(-1));
-
-					Vec3d cross = look.crossProduct(new Vec3d(0, 1, 0)).normalize().scale(0.35f);
-					poses.add(new Point(backCenter, cross, world.getTotalWorldTime()));
-				} else if (!poses.isEmpty()) {
-					poses.remove(0);
-				}
-			}
+			Vec3 motion = new Vec3(unicorn.getX() - unicorn.xo, unicorn.getY() - unicorn.yo, unicorn.getZ() - unicorn.zo);
+			if (Math.abs(motion.x) >= MIN_SPEED || Math.abs(motion.y) >= MIN_SPEED || Math.abs(motion.z) >= MIN_SPEED) {
+				Vec3 look = motion.normalize();
+				Vec3 back = unicorn.position().subtract(look).add(0, 0.1, 0);
+				Vec3 side = look.cross(new Vec3(0, 1, 0)).normalize().scale(0.525);
+				trail.addLast(new Point(back.subtract(side), back.add(side), time));
+			} else if (!trail.isEmpty()) trail.removeFirst();
 		}
 	}
 
 	@SubscribeEvent
-	@SideOnly(Side.CLIENT)
-	public static void render(RenderWorldLastEvent event) {
-		World world = Minecraft.getMinecraft().world;
-		EntityPlayer player = Minecraft.getMinecraft().player;
-		if (player == null || world == null) return;
+	public static void render(RenderLevelStageEvent event) {
+		if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES && !TRAILS.isEmpty()) GlStateManager.inWorld(event, UnicornTrailRenderer::draw);
+	}
 
-		GlStateManager.pushMatrix();
-
-		double interpPosX = player.lastTickPosX + (player.posX - player.lastTickPosX) * event.getPartialTicks();
-		double interpPosY = player.lastTickPosY + (player.posY - player.lastTickPosY) * event.getPartialTicks();
-		double interpPosZ = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * event.getPartialTicks();
-
-		GlStateManager.translate(-interpPosX, -interpPosY + 0.1, -interpPosZ);
-
+	private static void draw() {
+		long time = Minecraft.getInstance().level.getGameTime();
 		GlStateManager.disableCull();
 		GlStateManager.depthMask(false);
 		GlStateManager.enableBlend();
 		GlStateManager.disableTexture2D();
-		GlStateManager.shadeModel(GL11.GL_SMOOTH);
-		GlStateManager.blendFunc(GL_SRC_ALPHA, GL_ONE);
-		GlStateManager.enableColorMaterial();
-		GlStateManager.disableLighting();
-
+		GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
 		Tessellator tessellator = Tessellator.getInstance();
-		BufferBuilder vb = tessellator.getBuffer();
-
-		Set<EntityUnicorn> corns = new HashSet<>(positions.keySet());
-		for (EntityUnicorn corn : corns) {
-			if (corn.world.provider.getDimension() != world.provider.getDimension()) continue;
-
-			List<Point> points = new ArrayList<>(positions.getOrDefault(corn, new ArrayList<>()));
-			boolean q = false;
-
-			vb.begin(GL11.GL_TRIANGLE_STRIP, DefaultVertexFormats.POSITION_COLOR);
-			for (Point pos : points) {
-				if (pos == null) continue;
-
-				float sub = (world.getTotalWorldTime() - pos.time);
-				Color color = Color.getHSBColor(sub % 360.0f / 360.0f, 1f, 1f);
-
-				int alpha;
-				if (sub < 500) {
-					alpha = (int) (MathHelper.clamp(Math.log(sub + 1) / 2.0, 0, 1) * 80.0);
-				} else {
-					alpha = (int) (MathHelper.clamp(1 - (Math.log(sub) / 2.0), 0, 1) * 80.0);
-				}
-
-				pos(vb, pos.origin.subtract(pos.normal.scale(1.5))).color(color.getRed(), color.getGreen(), color.getBlue(), alpha).endVertex();
-				pos(vb, pos.origin.add(pos.normal.scale(1.5))).color(color.getRed(), color.getGreen(), color.getBlue(), alpha).endVertex();
-				q = !q;
+		for (Deque<Point> trail : TRAILS.values()) {
+			if (trail.size() < 2) continue;
+			BufferBuilder buffer = tessellator.getBuffer();
+			buffer.begin(GL11.GL_TRIANGLE_STRIP, DefaultVertexFormats.POSITION_COLOR);
+			for (Point point : trail) {
+				long age = time - point.time;
+				int color = Color.HSBtoRGB(age % 360 / 360f, 1, 1);
+				int alpha = (int) (Mth.clamp(Math.log(age + 1) / 2, 0, 1) * 80);
+				buffer.pos(point.left.x, point.left.y, point.left.z).color(color >> 16 & 255, color >> 8 & 255, color & 255, alpha).endVertex();
+				buffer.pos(point.right.x, point.right.y, point.right.z).color(color >> 16 & 255, color >> 8 & 255, color & 255, alpha).endVertex();
 			}
-
 			tessellator.draw();
 		}
-
-		GlStateManager.enableCull();
-		GlStateManager.depthMask(true);
-		GlStateManager.disableBlend();
 		GlStateManager.enableTexture2D();
-		GlStateManager.shadeModel(GL11.GL_FLAT);
-		GlStateManager.tryBlendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-
-		GlStateManager.popMatrix();
-	}
-
-	public static class Point {
-
-		@Nonnull
-		public final Vec3d origin;
-		@Nonnull
-		public final Vec3d normal;
-		private final long time;
-
-		public Point(@Nonnull Vec3d origin, @Nonnull Vec3d normal, long time) {
-			this.origin = origin;
-			this.normal = normal;
-			this.time = time;
-		}
+		GlStateManager.depthMask(true);
 	}
 }

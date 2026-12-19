@@ -2,10 +2,8 @@ package com.teamwizardry.wizardry.api.spell.module;
 
 import com.teamwizardry.wizardry.api.spell.SpellData;
 import com.teamwizardry.wizardry.api.spell.SpellRing;
-import net.minecraft.world.World;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.world.level.Level;
 
-import javax.annotation.Nonnull;
 
 /**
  * Interface for module features related to execution. Event modules are also using this interface. <br />
@@ -19,7 +17,7 @@ public interface IRunnableModule<InstanceType extends ModuleInstance> {
 	/**
 	 * Only return false if the spellData cannot be taxed from mana. Return true otherwise.
 	 */
-	boolean run(@NotNull World world, InstanceType instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing);
+	boolean run(Level world, InstanceType instance, SpellData spell, SpellRing spellRing);
 	
 	/**
 	 * If children should be traversed after execution by the standard Spell Ring execution.

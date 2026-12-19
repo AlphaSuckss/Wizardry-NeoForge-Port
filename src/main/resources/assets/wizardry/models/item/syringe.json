@@ -1,6 +1,26 @@
 {
-  "parent": "item/generated",
-  "textures": {
-    "layer0": "wizardry:items/syringe"
-  }
+	"parent": "item/generated",
+	"textures": {
+		"layer0": "wizardry:items/syringe"
+	},
+	"overrides": [
+		{
+			"predicate": {
+				"wizardry:variant": 1
+			},
+			"model": "wizardry:item/syringe_mana"
+		},
+		{
+			"predicate": {
+				"wizardry:variant": 2
+			},
+			"model": "wizardry:item/syringe_steroid"
+		},
+		{
+			"predicate": {
+				"wizardry:variant": 3
+			},
+			"model": "wizardry:item/syringe_blood"
+		}
+	]
 }

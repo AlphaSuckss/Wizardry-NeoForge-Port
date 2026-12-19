@@ -1,0 +1,10 @@
+{
+  "homepage": "https://github.com/AlphaSuckss/Wizardry-NeoForge-Port",
+  "promos": {
+    "1.21.1-latest": "0.12.0",
+    "1.21.1-recommended": "0.12.0"
+  },
+  "1.21.1": {
+    "0.12.0": "First release for NeoForge 1.21.1."
+  }
+}

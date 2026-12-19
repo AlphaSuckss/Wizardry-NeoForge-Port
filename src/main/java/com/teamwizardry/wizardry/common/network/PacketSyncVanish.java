@@ -1,32 +1,35 @@
 package com.teamwizardry.wizardry.common.network;
 
-import com.teamwizardry.librarianlib.features.autoregister.PacketRegister;
-import com.teamwizardry.librarianlib.features.network.PacketBase;
-import com.teamwizardry.librarianlib.features.saving.Save;
 import com.teamwizardry.wizardry.common.module.effects.vanish.VanishTracker;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import com.teamwizardry.wizardry.lib.features.network.MessageContext;
+import com.teamwizardry.wizardry.lib.features.network.PacketBase;
+import com.teamwizardry.wizardry.lib.features.saving.Save;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
 
-import javax.annotation.Nonnull;
+import java.util.Collection;
+import java.util.UUID;
 
-@PacketRegister(Side.CLIENT)
+/** Everyone who cannot be seen. */
 public class PacketSyncVanish extends PacketBase {
 
 	@Save
-	public NBTTagCompound data;
+	public CompoundTag data;
 
 	public PacketSyncVanish() {
 	}
 
-	public PacketSyncVanish(NBTTagCompound data) {
-		this.data = data;
+	public PacketSyncVanish(Collection<UUID> entities) {
+		ListTag list = new ListTag();
+		for (UUID entity : entities) list.add(NbtUtils.createUUID(entity));
+		data = new CompoundTag();
+		data.put("entities", list);
 	}
 
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void handle(@Nonnull MessageContext ctx) {
-		VanishTracker.deserialize(data);
+	public void handle(MessageContext ctx) {
+		VanishTracker.setVanished(data.getList("entities", Tag.TAG_INT_ARRAY).stream().map(NbtUtils::loadUUID).toList());
 	}
 }

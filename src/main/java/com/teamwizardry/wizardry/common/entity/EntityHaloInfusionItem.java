@@ -1,150 +1,103 @@
 package com.teamwizardry.wizardry.common.entity;
 
-import com.teamwizardry.librarianlib.features.base.entity.EntityMod;
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
 import com.teamwizardry.wizardry.api.item.halo.HaloInfusionItem;
 import com.teamwizardry.wizardry.api.item.halo.HaloInfusionItemRegistry;
 import com.teamwizardry.wizardry.common.tile.TileHaloInfuser;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.nbt.NBTTagString;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumHand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import com.teamwizardry.wizardry.init.ModEntities;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
-import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
-/**
- * Created by Demoniaque on 8/21/2016.
- */
-public class EntityHaloInfusionItem extends EntityMod {
-
-	private BlockPos infuserPos;
+/** A slot that floats around a halo altar. The altar keeps what is in it. */
+public class EntityHaloInfusionItem extends Entity {
+	private static final EntityDataAccessor<BlockPos> ALTAR = SynchedEntityData.defineId(EntityHaloInfusionItem.class, EntityDataSerializers.BLOCK_POS);
+	private static final EntityDataAccessor<String> ITEM = SynchedEntityData.defineId(EntityHaloInfusionItem.class, EntityDataSerializers.STRING);
 	private int slot;
-	@Nonnull
-	private HaloInfusionItem haloInfusionItem = HaloInfusionItemRegistry.EMPTY;
 
-	public EntityHaloInfusionItem(World worldIn) {
-		super(worldIn);
-		setSize(1F, 1F);
-		isAirBorne = true;
+	public EntityHaloInfusionItem(EntityType<? extends EntityHaloInfusionItem> type, Level level) {
+		super(type, level);
 	}
 
-	public EntityHaloInfusionItem(World worldIn, @Nonnull HaloInfusionItem item, BlockPos infuserPos, int slot) {
-		super(worldIn);
-		this.infuserPos = infuserPos;
+	public EntityHaloInfusionItem(Level level, BlockPos altar, int slot) {
+		this(ModEntities.HALO_INFUSION_ITEM, level);
 		this.slot = slot;
-		setSize(1F, 1F);
-		haloInfusionItem = item;
-		isAirBorne = true;
+		entityData.set(ALTAR, altar);
 	}
 
 	@Override
-	protected void entityInit() {
-
+	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+		builder.define(ALTAR, BlockPos.ZERO);
+		builder.define(ITEM, HaloInfusionItemRegistry.EMPTY.getNbtName());
 	}
 
-	@Override
-	public void onUpdate() {
-		super.onUpdate();
-		if (world == null || infuserPos == null) return;
-
-		TileEntity tile = world.getTileEntity(infuserPos);
-		if (!(tile instanceof TileHaloInfuser)) {
-			world.removeEntity(this);
-		}
+	public int getSlot() {
+		return slot;
 	}
 
-	@Override
-	public boolean canBeCollidedWith() {
-		if (world == null || infuserPos == null) return false;
-
-		TileEntity tile = world.getTileEntity(infuserPos);
-		return tile instanceof TileHaloInfuser && !((TileHaloInfuser) tile).getHalo().isEmpty();
+	@Nullable
+	public TileHaloInfuser getAltar() {
+		return level().getBlockEntity(entityData.get(ALTAR)) instanceof TileHaloInfuser altar ? altar : null;
 	}
 
-	@Override
-	public boolean processInitialInteract(EntityPlayer player, EnumHand hand) {
-		TileEntity tile = world.getTileEntity(infuserPos);
-		if (!(tile instanceof TileHaloInfuser)) {
-			world.removeEntity(this);
-			return false;
-		}
-
-		ItemStack heldItem = player.getHeldItem(hand);
-		if (heldItem.isEmpty()) {
-			ItemStack slotted = getHaloInfusionItem().getStack();
-			if (!slotted.isEmpty()) {
-				player.setHeldItem(hand, slotted);
-				setHaloInfusionItem(HaloInfusionItemRegistry.EMPTY, false);
-				return true;
-			} else return true;
-		}
-
-		for (HaloInfusionItem haloInfusionItem : HaloInfusionItemRegistry.getItems()) {
-			if (haloInfusionItem.getStack().isItemEqual(heldItem)) {
-				setHaloInfusionItem(haloInfusionItem, false);
-
-				// todo: remove from hand
-				return true;
-			}
-		}
-
-		return true;
-	}
-
-	@Override
-	public void readCustomNBT(NBTTagCompound compound) {
-		super.readCustomNBT(compound);
-		haloInfusionItem = HaloInfusionItem.deserialize(compound.getString("halo_infusion_item"));
-		infuserPos = BlockPos.fromLong(compound.getLong("infuser_pos"));
-		slot = compound.getInteger("slot");
-
-		setHaloInfusionItem(haloInfusionItem, true);
-	}
-
-	@Override
-	public void writeCustomNBT(NBTTagCompound compound) {
-		super.writeCustomNBT(compound);
-		compound.setString("halo_infusion_item", haloInfusionItem.getNbtName());
-		compound.setLong("infuser_pos", infuserPos.toLong());
-		compound.setInteger("slot", slot);
-	}
-
-	public BlockPos getInfuserPos() {
-		return infuserPos;
-	}
-
-	@Nonnull
 	public HaloInfusionItem getHaloInfusionItem() {
-		return haloInfusionItem;
+		return HaloInfusionItemRegistry.getItemFromName(entityData.get(ITEM));
 	}
 
-	public void setHaloInfusionItem(@Nonnull HaloInfusionItem haloInfusionItem, boolean soft) {
-		this.haloInfusionItem = haloInfusionItem;
+	public void setHaloInfusionItem(HaloInfusionItem item) {
+		entityData.set(ITEM, item.getNbtName());
+	}
 
-		if (soft) return;
+	@Override
+	public void tick() {
+		super.tick();
+		if (!level().isClientSide && getAltar() == null) discard();
+	}
 
-		TileEntity tile = world.getTileEntity(infuserPos);
-		if (tile instanceof TileHaloInfuser) {
-			TileHaloInfuser haloInfuser = (TileHaloInfuser) tile;
-			ItemStack halo = haloInfuser.getHalo();
+	@Override
+	public boolean isPickable() {
+		return getAltar() != null && !getAltar().getHalo().isEmpty();
+	}
 
-			NBTTagList slots = NBTHelper.getList(halo, "slots", NBTTagString.class);
-			if (slots == null || slots.tagCount() < HaloInfusionItemRegistry.getItems().size() - 1) {
-				slots = new NBTTagList();
-
-				for (int i = 0; i < HaloInfusionItemRegistry.getItems().size(); i++) {
-					slots.appendTag(new NBTTagString(HaloInfusionItemRegistry.EMPTY.getNbtName()));
-				}
+	@Override
+	public InteractionResult interact(Player player, InteractionHand hand) {
+		TileHaloInfuser altar = getAltar();
+		if (altar == null || altar.getHalo().isEmpty()) return InteractionResult.PASS;
+		ItemStack held = player.getItemInHand(hand);
+		HaloInfusionItem current = getHaloInfusionItem();
+		if (held.isEmpty()) {
+			if (current.getStack().isEmpty() || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+			if (!level().isClientSide) {
+				player.setItemInHand(hand, current.getStack().copy());
+				altar.setSlot(slot, HaloInfusionItemRegistry.EMPTY);
 			}
-
-			slots.set(slot, new NBTTagString(haloInfusionItem.getNbtName()));
-
-			NBTHelper.setList(halo, "slots", slots);
+			return InteractionResult.sidedSuccess(level().isClientSide);
 		}
+		if (!current.getStack().isEmpty() || !HaloInfusionItemRegistry.isHaloInfusionItem(held)) return InteractionResult.PASS;
+		if (!level().isClientSide) {
+			HaloInfusionItem infusion = HaloInfusionItemRegistry.getInfusionItemFromStack(held);
+			altar.setSlot(slot, infusion);
+			// Taking it out gives the whole stack back.
+			held.consume(infusion.getStack().getCount(), player);
+		}
+		return InteractionResult.sidedSuccess(level().isClientSide);
+	}
+
+	@Override
+	protected void readAdditionalSaveData(CompoundTag compound) {
+	}
+
+	@Override
+	protected void addAdditionalSaveData(CompoundTag compound) {
 	}
 }

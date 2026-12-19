@@ -1,0 +1,22 @@
+{
+	"type": "minecraft:crafting_shapeless",
+	"category": "misc",
+	"ingredients": [
+		{
+			"item": "wizardry:wisdom_wood_stairs"
+		},
+		{
+			"item": "wizardry:wisdom_wood_stairs"
+		},
+		{
+			"item": "wizardry:wisdom_wood_stairs"
+		},
+		{
+			"item": "wizardry:wisdom_wood_stairs"
+		}
+	],
+	"result": {
+		"id": "wizardry:wisdom_wood_planks",
+		"count": 3
+	}
+}

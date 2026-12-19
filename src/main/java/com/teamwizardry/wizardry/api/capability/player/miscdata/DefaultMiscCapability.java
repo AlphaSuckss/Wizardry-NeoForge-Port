@@ -1,44 +1,34 @@
 package com.teamwizardry.wizardry.api.capability.player.miscdata;
 
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
 import com.teamwizardry.wizardry.common.entity.EntityFairy;
 import com.teamwizardry.wizardry.common.network.capability.PacketUpdateMiscCapToClient;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.world.World;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
 import java.util.UUID;
 
 public class DefaultMiscCapability implements IMiscCapability {
-
 	@Nullable
-	private UUID selectedFairy = null;
-
-	private int spawnedBackup = 0;
+	private UUID selectedFairy;
 
 	@Override
 	public void setSelectedFairy(@Nullable UUID selectedFairy) {
 		this.selectedFairy = selectedFairy;
 	}
 
-	@Override
 	@Nullable
-	public EntityFairy getSelectedFairyEntity(World world) {
+	@Override
+	public EntityFairy getSelectedFairyEntity(Level world) {
 		if (selectedFairy == null) return null;
-
-		for (EntityFairy entityFairy : world.getEntities(EntityFairy.class, input -> {
-			if (input != null) {
-				return input.getUniqueID().equals(selectedFairy);
-			}
-			return false;
-		})) {
-			if (entityFairy.getUniqueID().equals(selectedFairy)) return entityFairy;
-		}
-
-		return null;
+		if (world instanceof ServerLevel server) return server.getEntity(selectedFairy) instanceof EntityFairy fairy ? fairy : null;
+		return ClientAccess.find(world, selectedFairy);
 	}
 
 	@Nullable
@@ -48,18 +38,28 @@ public class DefaultMiscCapability implements IMiscCapability {
 	}
 
 	@Override
-	public NBTTagCompound serializeNBT() {
-		return (NBTTagCompound) MiscCapabilityStorage.INSTANCE.writeNBT(MiscCapabilityProvider.miscCapability, this, null);
+	public CompoundTag serializeNBT() {
+		CompoundTag nbt = new CompoundTag();
+		if (selectedFairy != null) nbt.putUUID("fairy_selected", selectedFairy);
+		return nbt;
 	}
 
 	@Override
-	public void deserializeNBT(NBTTagCompound compound) {
-		MiscCapabilityStorage.INSTANCE.readNBT(MiscCapabilityProvider.miscCapability, this, null, compound);
+	public void deserializeNBT(CompoundTag compound) {
+		selectedFairy = NBTHelper.getUniqueId(compound, "fairy_selected");
 	}
 
 	@Override
 	public void dataChanged(Entity entity) {
-		if (entity instanceof EntityPlayer && !entity.getEntityWorld().isRemote)
-			PacketHandler.NETWORK.sendTo(new PacketUpdateMiscCapToClient(serializeNBT()), (EntityPlayerMP) entity);
+		if (entity instanceof ServerPlayer player) PacketHandler.NETWORK.sendTo(new PacketUpdateMiscCapToClient(serializeNBT()), player);
+	}
+
+	private static final class ClientAccess {
+		@Nullable
+		private static EntityFairy find(Level world, UUID id) {
+			for (Entity entity : ((ClientLevel) world).entitiesForRendering())
+				if (entity instanceof EntityFairy fairy && fairy.getUUID().equals(id)) return fairy;
+			return null;
+		}
 	}
 }

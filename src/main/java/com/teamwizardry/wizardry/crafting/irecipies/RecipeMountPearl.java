@@ -1,85 +1,42 @@
 package com.teamwizardry.wizardry.crafting.irecipies;
 
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
 import com.teamwizardry.wizardry.api.item.pearlswapping.IPearlSwappable;
 import com.teamwizardry.wizardry.api.spell.SpellUtils;
 import com.teamwizardry.wizardry.init.ModItems;
-import net.minecraft.inventory.InventoryCrafting;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.crafting.IRecipe;
-import net.minecraft.util.NonNullList;
-import net.minecraft.world.World;
-import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.registries.IForgeRegistryEntry;
+import com.teamwizardry.wizardry.init.ModRecipes;
+import com.teamwizardry.wizardry.lib.features.base.item.ItemMod;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.level.Level;
 
-import javax.annotation.Nonnull;
+import java.util.function.Predicate;
 
-/**
- * Created by Demoniaque on 6/13/2016.
- */
-public class RecipeMountPearl extends IForgeRegistryEntry.Impl<IRecipe> implements IRecipe {
-	
-	
-	@Override
-	public boolean matches(@Nonnull InventoryCrafting inv, @Nonnull World worldIn) {
-		boolean foundBaseItem = false;
-		boolean foundPearl = false;
+public class RecipeMountPearl extends SpecialRecipe {
+	private static final Predicate<ItemStack> STAFF = stack -> stack.getItem() instanceof IPearlSwappable && ItemMod.getVariant(stack) == 0;
+	private static final Predicate<ItemStack> PEARL = stack -> stack.is(ModItems.PEARL_NACRE) && NBTHelper.getBoolean(stack, "infused", false);
 
-		for (int i = 0; i < inv.getSizeInventory(); i++) {
-			ItemStack stack = inv.getStackInSlot(i);
-			if (stack.getItem() instanceof IPearlSwappable) {
-
-				if (stack.getItemDamage() == 0)
-					foundBaseItem = true;
-			}
-			if (stack.getItem() == ModItems.PEARL_NACRE) {
-				if (NBTHelper.getBoolean(stack, "infused", false))
-					foundPearl = true;
-			}
-
-		}
-		return foundBaseItem && foundPearl;
-	}
-
-	@Nonnull
-	@Override
-	public ItemStack getCraftingResult(@Nonnull InventoryCrafting inv) {
-		ItemStack pearl = ItemStack.EMPTY;
-		ItemStack staff = ItemStack.EMPTY;
-
-		for (int i = 0; i < inv.getSizeInventory(); i++) {
-			ItemStack stack = inv.getStackInSlot(i);
-			if (stack.getItem() instanceof IPearlSwappable) {
-				if (stack.getItemDamage() == 0)
-					staff = stack;
-			}
-			if (stack.getItem() == ModItems.PEARL_NACRE)
-				if (NBTHelper.getBoolean(stack, "infused", false))
-					pearl = stack;
-		}
-
-		ItemStack newStaff = staff.copy();
-		SpellUtils.copySpell(pearl, newStaff);
-		newStaff.setItemDamage(1);
-
-		return newStaff;
+	public RecipeMountPearl(CraftingBookCategory category) {
+		super(category);
 	}
 
 	@Override
-	public boolean canFit(int width, int height) {
-		return true;
+	public boolean matches(CraftingInput inv, Level world) {
+		return isExactly(inv, STAFF, PEARL);
 	}
 
 	@Override
-	@Nonnull
-	public ItemStack getRecipeOutput() {
-		return ItemStack.EMPTY;
+	public ItemStack assemble(CraftingInput inv, HolderLookup.Provider registries) {
+		ItemStack staff = find(inv, STAFF).copyWithCount(1);
+		SpellUtils.copySpell(find(inv, PEARL), staff);
+		return ItemMod.setVariant(staff, 1);
 	}
 
-	@Nonnull
 	@Override
-	public NonNullList<ItemStack> getRemainingItems(@Nonnull InventoryCrafting inv) {
-		return ForgeHooks.defaultRecipeGetRemainingItems(inv);
+	public RecipeSerializer<?> getSerializer() {
+		return ModRecipes.MOUNT_PEARL;
 	}
 }
-

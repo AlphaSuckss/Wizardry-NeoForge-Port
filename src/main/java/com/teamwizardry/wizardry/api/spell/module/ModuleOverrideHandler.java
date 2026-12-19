@@ -1,5 +1,7 @@
 package com.teamwizardry.wizardry.api.spell.module;
 
+import javax.annotation.Nullable;
+import java.util.concurrent.ConcurrentHashMap;
 import com.teamwizardry.wizardry.api.spell.SpellRing;
 import com.teamwizardry.wizardry.api.spell.annotation.ContextRing;
 import com.teamwizardry.wizardry.api.spell.annotation.ContextSuper;
@@ -26,6 +28,12 @@ import java.util.Map.Entry;
  */
 @SuppressWarnings("Duplicates")
 public class ModuleOverrideHandler {
+
+	private record MethodPair(Method base, Method override) {
+	}
+
+	private static final Map<MethodPair, Boolean> COMPATIBLE = new ConcurrentHashMap<>();
+	private static final Map<Class<?>, Map<String, Method>> INTERFACE_METHODS = new ConcurrentHashMap<>();
 
 	private HashMap<String, OverridePointer> overridePointers = new HashMap<>();
 	private HashMap<String, Object> cachedProxies = new HashMap<>();
@@ -64,9 +72,7 @@ public class ModuleOverrideHandler {
 		LinkedList<SpellRing> instances = new LinkedList<>();
 		while (cur != null) {
 			ModuleInstance module = cur.getModule();
-			if (module == null) continue;
-
-			if (module.getFactory().hasOverrides()) {
+			if (module != null && module.getFactory().hasOverrides()) {
 				instances.add(cur);
 			}
 			cur = cur.getChildRing();
@@ -84,6 +90,10 @@ public class ModuleOverrideHandler {
 	 * @return <code>true</code> iff yes.
 	 */
 	private static boolean areMethodsCompatible(Method baseMtd, Method overrideMtd) {
+		return COMPATIBLE.computeIfAbsent(new MethodPair(baseMtd, overrideMtd), pair -> checkCompatible(pair.base, pair.override));
+	}
+
+	private static boolean checkCompatible(Method baseMtd, Method overrideMtd) {
 		// WARNING: Update this method, if language conventions in java change.
 
 		// Check compatibility of return types
@@ -104,7 +114,7 @@ public class ModuleOverrideHandler {
 		Parameter[] overrideParams = overrideMtd.getParameters();
 
 		int i = 0, j = 0;
-		while (i < baseParams.length || j < baseParams.length) {
+		while (i < baseParams.length || j < overrideParams.length) {
 			if (i >= baseParams.length) {
 				while (j < overrideParams.length) {
 					Parameter overrideParam = overrideParams[j];
@@ -116,7 +126,7 @@ public class ModuleOverrideHandler {
 			}
 
 			if (j >= overrideParams.length) {
-				while (i < overrideParams.length) {
+				while (i < baseParams.length) {
 					Parameter baseParam = baseParams[i];
 					if (!isExtraParameter(baseParam))
 						return false;    // Unmappable extra parameter.
@@ -252,6 +262,9 @@ public class ModuleOverrideHandler {
 	 * @throws ModuleOverrideException if some issues with the reflection occurred.
 	 */
 	public static Map<String, Method> getInterfaceMethods(Class<?> clazz) throws ModuleOverrideException {
+		Map<String, Method> known = INTERFACE_METHODS.get(clazz);
+		if (known != null) return known;
+
 		HashMap<String, Method> overridableMethods = new HashMap<>();
 
 		for (Method method : clazz.getMethods()) {
@@ -271,6 +284,7 @@ public class ModuleOverrideHandler {
 			overridableMethods.put(ovrd.value(), method);
 		}
 
+		INTERFACE_METHODS.put(clazz, overridableMethods);
 		return overridableMethods;
 	}
 
@@ -461,7 +475,8 @@ public class ModuleOverrideHandler {
 		 * @return the return value from the override call.
 		 * @throws Throwable any occurred exception thrown by the override implementation or by the Java Method Handler.
 		 */
-		Object invoke(Object[] args) throws Throwable {
+		Object invoke(@Nullable Object[] args) throws Throwable {
+			if (args == null) args = new Object[0];
 			int idxContextParamRing = baseMethod.getIdxContextParamRing();
 			int idxContextParamSuper = baseMethod.getIdxContextParamSuper();
 
@@ -491,7 +506,7 @@ public class ModuleOverrideHandler {
 			}
 
 			try {
-				return baseMethod.getMethodHandle().invokeWithArguments(passedArgs);
+				return (Object) baseMethod.getMethodHandle().invokeExact(passedArgs);
 			} catch (WrongMethodTypeException | ClassCastException e) {
 				// NOTE: If this happens, then correctness of checks like "areMethodsCompatible()" a.s.o. need to be debugged.
 				throw new IllegalStateException("Couldn't invoke call. See cause.", e);
@@ -577,7 +592,8 @@ public class ModuleOverrideHandler {
 
 			try {
 				this.method = method;
-				this.methodHandle = MethodHandles.lookup().unreflect(method);
+				MethodHandle handle = MethodHandles.lookup().unreflect(method);
+				this.methodHandle = handle.asFixedArity().asType(handle.type().generic()).asSpreader(Object[].class, handle.type().parameterCount());
 
 				// NOTE: Parameter indices should be less or equal to -2 if missing to make ModuleOverrideHandler.OverridePointer.invoke work correctly
 				this.idxContextParamRing = idxContextParamRing >= 0 ? idxContextParamRing : -2;

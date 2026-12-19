@@ -1,27 +1,26 @@
 package com.teamwizardry.wizardry.api.spell;
 
-import net.minecraft.world.World;
+import net.minecraft.world.level.Level;
 
-import javax.annotation.Nonnull;
 
 /**
  * Created by Demoniaque.
  */
 public interface ILingeringModule {
 
-	int getLingeringTime(World world, SpellData spell, SpellRing spellRing);
+	int getLingeringTime(Level world, SpellData spell, SpellRing spellRing);
 
 	/**
 	 * Runs once when lingering starts
 	 */
-	default boolean runOnStart(@Nonnull World world, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	default boolean runOnStart(Level world, SpellData spell, SpellRing spellRing) {
 		return true;
 	}
 
 	/**
 	 * Runs once when lingering ends
 	 */
-	default boolean runOnFinish(@Nonnull World world, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	default boolean runOnFinish(Level world, SpellData spell, SpellRing spellRing) {
 		return true;
 	}
 }

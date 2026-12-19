@@ -1,11 +1,5 @@
 package com.teamwizardry.wizardry.client.render.block;
 
-import com.teamwizardry.librarianlib.core.client.ClientTickHandler;
-import com.teamwizardry.librarianlib.features.animator.Animator;
-import com.teamwizardry.librarianlib.features.animator.Easing;
-import com.teamwizardry.librarianlib.features.animator.animations.BasicAnimation;
-import com.teamwizardry.librarianlib.features.math.interpolate.position.InterpBezier3D;
-import com.teamwizardry.librarianlib.features.tesr.TileRenderHandler;
 import com.teamwizardry.wizardry.api.block.ICraftingPlateRecipe;
 import com.teamwizardry.wizardry.api.block.IStructure;
 import com.teamwizardry.wizardry.api.capability.player.mana.IManaCapability;
@@ -15,164 +9,148 @@ import com.teamwizardry.wizardry.client.fx.LibParticles;
 import com.teamwizardry.wizardry.common.tile.TileCraftingPlate;
 import com.teamwizardry.wizardry.crafting.CraftingPlateRecipeManager;
 import com.teamwizardry.wizardry.init.ModStructures;
-import io.netty.util.collection.IntObjectHashMap;
-import io.netty.util.collection.IntObjectMap;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.math.Vec3i;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import com.teamwizardry.wizardry.lib.core.client.ClientTickHandler;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import com.teamwizardry.wizardry.lib.features.animator.Easing;
+import net.minecraft.world.phys.AABB;
+import org.jetbrains.annotations.Nullable;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.position.InterpBezier3D;
+import com.teamwizardry.wizardry.lib.features.tesr.TileRenderHandler;
+import com.teamwizardry.wizardry.lib.gl.GlStateManager;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
-import javax.annotation.Nonnull;
-import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 
-/**
- * Created by Demoniaque on 6/11/2016.
- */
-@SideOnly(Side.CLIENT)
+@OnlyIn(Dist.CLIENT)
 public class TileCraftingPlateRenderer extends TileRenderHandler<TileCraftingPlate> {
+	private final Map<Integer, HoveringStack> hoveringStacks = new HashMap<>();
+	private Set<BlockPos> errors = Set.of();
+	private int lastCheck = -100;
+	@Nullable
+	private ICraftingPlateRecipe recipe;
+	private ItemStack recipeInput = ItemStack.EMPTY;
 
-	private static Animator animator = new Animator();
-
-	private IntObjectMap<HoveringStack> hoveringStacks;
-
-	public TileCraftingPlateRenderer(@Nonnull TileCraftingPlate tile) {
+	public TileCraftingPlateRenderer(TileCraftingPlate tile) {
 		super(tile);
-
-		animator.setUseWorldTicks(true);
-		hoveringStacks = new IntObjectHashMap<>(tile.realInventory.getHandler().getSlots());
-
-		for (int i = 0; i < tile.realInventory.getHandler().getSlots(); i++) {
-			update(i, tile.realInventory.getHandler().getStackInSlot(i));
-		}
 	}
 
-	public void update(int slot, ItemStack stack) {
-		if (stack.isEmpty()) {
-			hoveringStacks.remove(slot);
-		} else {
-			hoveringStacks.put(slot, new HoveringStack(stack, tile, 0, 0.5, 0, RandUtil.nextDouble(0, 360)));
+	private void update() {
+		ItemStackHandler inventory = tile.realInventory.getHandler();
+		for (int i = 0; i < inventory.getSlots(); i++) {
+			ItemStack stack = inventory.getStackInSlot(i);
+			HoveringStack hovering = hoveringStacks.get(i);
+			if (stack.isEmpty()) {
+				if (hovering != null) hoveringStacks.remove(i);
+			} else if (hovering == null || !ItemStack.isSameItemSameComponents(hovering.stack, stack)) hoveringStacks.put(i, new HoveringStack(stack, tile, 0, 0.5, 0, RandUtil.nextDouble(0, 360)));
 		}
 	}
 
 	@Override
+	public AABB getBounds() {
+		// What is wrong with the structure is shown all around it.
+		return errors.isEmpty() ? new AABB(tile.getBlockPos()).inflate(9).expandTowards(0, 2, 0) : AABB.INFINITE;
+	}
+
+	@Override
 	public void render(float partialTicks, int destroyStage, float alpha) {
-		ArrayList<BlockPos> errors = new ArrayList<>(((IStructure) tile.getBlockType()).testStructure(tile.getWorld(), tile.getPos()));
-		errors.sort(Vec3i::compareTo);
-
-		ItemStack input = tile.getInput();
-		if (input.isEmpty()) {
-			input = tile.getOutput();
-			if (input.isEmpty()) {
-				input = ItemStack.EMPTY;
-			}
+		int ticks = ClientTickHandler.getTicks();
+		boolean newTick = isNewTick();
+		if (newTick) update();
+		if (ticks - lastCheck >= 10 && tile.getBlockType() instanceof IStructure structure) {
+			lastCheck = ticks;
+			errors = tile.wasStructureComplete() ? Set.of() : structure.testStructure(tile.getWorld(), tile.getPos());
 		}
 
-		ICraftingPlateRecipe recipeForItem = CraftingPlateRecipeManager.getRecipe(tile.getWorld(), tile.getPos(), input);
-		if (recipeForItem != null) recipeForItem.renderInput(tile.getWorld(), tile.getPos(), input, partialTicks);
-
-		if (!errors.isEmpty() && tile.revealStructure && tile.getBlockType() instanceof IStructure) {
-			ModStructures.structureManager.draw(ModStructures.CRAFTING_PLATE, (float) (Math.sin(ClientTickHandler.getTicks() / 10.0) + 1) / 10.0f + 0.3f);
+		ItemStack input = tile.hasInput() ? tile.getInput() : tile.getOutput();
+		if (newTick || input != recipeInput) {
+			recipe = CraftingPlateRecipeManager.getRecipe(tile.getWorld(), tile.getPos(), input);
+			recipeInput = input;
 		}
+		if (recipe != null) recipe.renderInput(tile.getWorld(), tile.getPos(), input, partialTicks);
 
 		if (!errors.isEmpty()) {
-			for (BlockPos error : errors) {
-				StructureErrorRenderer.addError(error);
-			}
+			if (tile.revealStructure) ModStructures.structureManager.draw(ModStructures.CRAFTING_PLATE, tile.getPos(), errors, (float) (Math.sin(ticks / 10.0) + 1) / 10.0f + 0.3f);
+			errors.forEach(StructureErrorRenderer::addError);
 			return;
-		} else if (tile.getWorld().isAirBlock(tile.getPos().offset(EnumFacing.UP)) && !CraftingPlateRecipeManager.doesRecipeExist(tile.getWorld(), tile.getPos(), input) && RandUtil.nextInt(4) == 0) {
-			LibParticles.CRAFTING_ALTAR_IDLE(tile.getWorld(), new Vec3d(tile.getPos()).add(0.5, 0.7, 0.5));
 		}
+		if (newTick && recipe == null && tile.getWorld().isEmptyBlock(tile.getPos().above()) && RandUtil.nextInt(4) == 0)
+			LibParticles.CRAFTING_ALTAR_IDLE(tile.getWorld(), Vec3.atLowerCornerWithOffset(tile.getPos(), 0.5, 0.7, 0.5));
 
-		// render each item at its current position
-		final int mapSize = hoveringStacks.size();
-		for (HoveringStack hoveringStack : hoveringStacks.values()) {
+		int count = hoveringStacks.size();
+		float time = ticks + partialTicks;
+		PoseStack pose = new PoseStack();
+		for (HoveringStack hovering : hoveringStacks.values()) {
+			hovering.move(time);
+			pose.pushPose();
+			pose.translate(0.5 + hovering.location.x, 1 + hovering.location.y, 0.5 + hovering.location.z);
+			pose.scale(0.3f, 0.3f, 0.3f);
+			pose.mulPose(Axis.YP.rotationDegrees(hovering.randX + time));
+			pose.mulPose(Axis.XP.rotationDegrees(hovering.randY + time));
+			pose.mulPose(Axis.ZP.rotationDegrees(hovering.randZ + time));
+			GlStateManager.batchItem(hovering.stack, ItemDisplayContext.NONE, GlStateManager.light(), pose);
+			pose.popPose();
 
-			if (!hoveringStack.stack.isEmpty()) {
-
-				{
-					GlStateManager.pushMatrix();
-					GlStateManager.translate(0.5 + hoveringStack.location.x, 1 + hoveringStack.location.y, 0.5 + hoveringStack.location.z);
-					GlStateManager.scale(0.3, 0.3, 0.3);
-					GlStateManager.rotate((hoveringStack.randX + ClientTickHandler.getTicks()), 0, 1, 0);
-					GlStateManager.rotate((hoveringStack.randY + ClientTickHandler.getTicks()), 1, 0, 0);
-					GlStateManager.rotate((hoveringStack.randZ + ClientTickHandler.getTicks()), 0, 0, 1);
-
-					GlStateManager.enableLighting();
-					RenderHelper.disableStandardItemLighting();
-					Minecraft.getMinecraft().getRenderItem().renderItem(hoveringStack.stack, TransformType.NONE);
-					RenderHelper.enableStandardItemLighting();
-					GlStateManager.popMatrix();
-				}
-
-				if (tile.suckingCooldown <= 0) {
-					if (RandUtil.nextInt(mapSize / 2) == 0) {
-						LibParticles.CLUSTER_DRAPE(
-								tile.getWorld(),
-								hoveringStack.location.add(new Vec3d(tile.getPos())).add(0.5, 0.5, 0.5));
-					}
-				} else {
-					if (RandUtil.nextInt(mapSize) == 0) {
-						LibParticles.CRAFTING_ALTAR_CLUSTER_SUCTION(
-								tile.getWorld(),
-								new Vec3d(tile.getPos()).add(0.5, 0.75, 0.5),
-								new InterpBezier3D(hoveringStack.location, new Vec3d(0, 0, 0)));
-					}
-				}
+			if (!newTick) continue;
+			if (tile.suckingCooldown <= 0) {
+				if (RandUtil.nextInt(Math.max(1, count / 2)) == 0)
+					LibParticles.CLUSTER_DRAPE(tile.getWorld(), hovering.location.add(Vec3.atCenterOf(tile.getPos())));
+			} else if (RandUtil.nextInt(count) == 0) {
+				LibParticles.CRAFTING_ALTAR_CLUSTER_SUCTION(tile.getWorld(), Vec3.atLowerCornerWithOffset(tile.getPos(), 0.5, 0.75, 0.5), new InterpBezier3D(hovering.location, Vec3.ZERO));
 			}
 		}
+		GlStateManager.drawBatch();
 	}
 
 	public static class HoveringStack {
-
-		public double angle;
-		public Vec3d location;
-		// for randomized item rotation
-		private int randX, randY, randZ;
 		public final ItemStack stack;
 		private final TileCraftingPlate tile;
+		private final int randX, randY, randZ;
+		public double angle;
+		public Vec3 location;
 
 		HoveringStack(ItemStack stack, TileCraftingPlate tile, double x, double y, double z, double angle) {
 			this.stack = stack;
 			this.tile = tile;
-			location = new Vec3d(x, y, z);
+			location = new Vec3(x, y, z);
 			this.angle = angle;
 			randX = RandUtil.nextInt(-1000, 1000);
 			randY = RandUtil.nextInt(-1000, 1000);
 			randZ = RandUtil.nextInt(-1000, 1000);
-
-			animationLoop();
+			from = to = location;
 		}
 
+		private Vec3 from;
+		private Vec3 to;
+		private Easing easing = Easing.linear;
+		private float start;
+		private float duration;
 
-		private void animationLoop() {
-			if (tile.isInvalid()) return;
-
+		/** From one place above the plate to the next. */
+		private void move(float time) {
+			if (time < start + duration && time >= start) {
+				location = from.lerp(to, easing.invoke((time - start) / duration));
+				return;
+			}
 			IManaCapability cap = tile.getWizardryCap();
-
-			Vec3d newDest;
-			double t = cap == null ? 1 : 1 - (cap.getMana() / cap.getMaxMana());
-
+			// The more mana the item has, the closer they get.
+			double t = cap == null || cap.getMaxMana() <= 0 ? 1 : 1 - cap.getMana() / cap.getMaxMana();
 			double radius = RandUtil.nextDouble(5, 8) * t;
 			angle += RandUtil.nextDouble(-1.5, 1.5);
-			double x = MathHelper.cos((float) angle) * radius;
-			double z = MathHelper.sin((float) angle) * radius;
-
-			newDest = new Vec3d(x, (2 + (RandUtil.nextFloat() * 7)) * t, z);
-
-			new BasicAnimation<>(this, "location")
-					.ease((cap != null && cap.getMana() != 0) ? Easing.easeInQuint : Easing.easeInOutSine)
-					.to(newDest)
-					.duration((float) (RandUtil.nextDouble(50, 100) * (tile.suckingCooldown <= 0 ? MathHelper.clamp(t * 2, 0, 1) : t)))
-					.completion(this::animationLoop)
-					.addTo(animator);
+			from = location = to;
+			to = new Vec3(Mth.cos((float) angle) * radius, (2 + RandUtil.nextFloat() * 7) * t, Mth.sin((float) angle) * radius);
+			easing = cap != null && cap.getMana() != 0 ? Easing.easeInQuint : Easing.easeInOutSine;
+			start = time;
+			duration = (float) Math.max(2, RandUtil.nextDouble(50, 100) * (tile.suckingCooldown <= 0 ? Mth.clamp(t * 2, 0, 1) : t));
 		}
 	}
 }

@@ -1,88 +1,63 @@
 package com.teamwizardry.wizardry.client.core.renderer;
 
-import com.teamwizardry.librarianlib.core.client.ClientTickHandler;
-import com.teamwizardry.librarianlib.features.sprite.ISprite;
-import com.teamwizardry.librarianlib.features.sprite.Sprite;
-import com.teamwizardry.librarianlib.features.sprite.Texture;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.capability.player.mana.ManaManager;
 import com.teamwizardry.wizardry.api.item.BaublesSupport;
 import com.teamwizardry.wizardry.init.ModItems;
+import com.teamwizardry.wizardry.lib.features.sprite.Sprite;
+import com.teamwizardry.wizardry.lib.features.sprite.Texture;
+import com.teamwizardry.wizardry.lib.gl.GlStateManager;
+import net.minecraft.client.AttackIndicatorStatus;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.ScaledResolution;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.EnumHandSide;
-import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.client.event.RenderGameOverlayEvent.ElementType;
-import net.minecraftforge.client.event.RenderGameOverlayEvent.Post;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
-/**
- * Created by Demoniaque on 6/20/2016.
- */
-@Mod.EventBusSubscriber(modid = Wizardry.MODID, value = Side.CLIENT)
-@SideOnly(Side.CLIENT)
-public class HudRenderer {
+/** The mana and burnout bars next to the hotbar. */
+@EventBusSubscriber(modid = Wizardry.MODID, value = Dist.CLIENT)
+public final class HudRenderer {
+	private static final Texture HUD = new Texture(Wizardry.location("textures/gui/hud.png"), 256, 256);
+	private static final int WIDTH = 101;
+	private static final int HEIGHT = 5;
 
-	private static final Texture HUD_TEXTURE = new Texture(new ResourceLocation(Wizardry.MODID, "textures/gui/hud.png"), 256, 256);
-	private static final Sprite emptyManaBar = HUD_TEXTURE.getSprite("mana_empty");
-	private static final Sprite fullManaBar = HUD_TEXTURE.getSprite("mana_full");
-	private static final Sprite emptyBurnoutBar = HUD_TEXTURE.getSprite("burnout_empty");
-	private static final Sprite fullBurnoutBar = HUD_TEXTURE.getSprite("burnout_full");
+	private HudRenderer() {
+	}
 
 	@SubscribeEvent
-	public static void renderHud(Post event) {
-		ScaledResolution resolution = event.getResolution();
-		int width = resolution.getScaledWidth();
-		int height = resolution.getScaledHeight();
-		EntityPlayer player = Minecraft.getMinecraft().player;
+	public static void renderHud(RenderGuiLayerEvent.Post event) {
+		if (!event.getName().equals(VanillaGuiLayers.EXPERIENCE_BAR)) return;
+		Minecraft mc = Minecraft.getInstance();
+		Player player = mc.player;
+		if (player == null || mc.options.hideGui || player.isSpectator()) return;
+		if (!BaublesSupport.hasHalo(player)) return;
 
-		ItemStack stack = BaublesSupport.getItem(player, ModItems.FAKE_HALO, ModItems.CREATIVE_HALO, ModItems.REAL_HALO);
-		if (stack.isEmpty()) return;
-
-		if (event.getType() == ElementType.EXPERIENCE) {
-
-			int barSide = Minecraft.getMinecraft().gameSettings.mainHand == EnumHandSide.RIGHT ? 1 : -1;
-			barSide *= Minecraft.getMinecraft().gameSettings.attackIndicator == 2 ? -1 : 1;
-
-			int right = ((width / 2) - (100 / 2)) + 155 * barSide;
-			int top = height - 17;
-
-			HUD_TEXTURE.bind();
-
-			GlStateManager.pushMatrix();
-			GlStateManager.color(1.0F, 1.0F, 1.0F);
-			emptyManaBar.draw(ClientTickHandler.getTicks(), right, top);
-			emptyBurnoutBar.draw(ClientTickHandler.getTicks(), right, top + 6);
-			GlStateManager.popMatrix();
-
-			try (ManaManager.CapManagerBuilder mgr = ManaManager.forObject(player)) {
-				double mana = mgr.getMana();
-				double burnout = mgr.getBurnout();
-				double maxMana = mgr.getMaxMana();
-				double maxBurnout = mgr.getMaxBurnout();
-
-				GlStateManager.pushMatrix();
-				GlStateManager.color(1.0F, 1.0F, 1.0F);
-				int visualManaLength = 0;
-				if (mana > 0)
-					visualManaLength = (int) (((mana * 100) / maxMana) % 101);
-				fullManaBar.draw(ClientTickHandler.getTicks(), right, top, visualManaLength, 5);
-
-				GlStateManager.color(1.0F, 1.0F, 1.0F);
-
-				int visualBurnoutLength = 0;
-				if (burnout > 0)
-					visualBurnoutLength = (int) (((burnout * 100) / maxBurnout) % 101);
-				fullBurnoutBar.draw(ClientTickHandler.getTicks(), right, top + 6, visualBurnoutLength, 5);
-
-				GlStateManager.popMatrix();
+		GuiGraphics graphics = event.getGuiGraphics();
+		int side = mc.options.mainHand().get() == HumanoidArm.RIGHT ? 1 : -1;
+		if (mc.options.attackIndicator().get() == AttackIndicatorStatus.HOTBAR) side = -side;
+		int x = graphics.guiWidth() / 2 - 50 + 155 * side;
+		int y = graphics.guiHeight() - 17;
+		graphics.flush();
+		GlStateManager.within(graphics.pose(), graphics.bufferSource(), LightTexture.FULL_BRIGHT, () -> {
+			GlStateManager.enableBlend();
+			try (ManaManager.CapManagerBuilder manager = ManaManager.forObject(player)) {
+				bar(x, y, 0, manager.getMana(), manager.getMaxMana());
+				bar(x, y + 6, 10, manager.getBurnout(), manager.getMaxBurnout());
 			}
-		}
+		});
+	}
+
+	private static void bar(int x, int y, int v, double amount, double max) {
+		int length = max <= 0 ? 0 : Mth.clamp((int) (amount * WIDTH / max), 0, WIDTH);
+		Sprite empty = HUD.getSprite(0, v, WIDTH, HEIGHT);
+		empty.bind();
+		empty.draw(0, x, y, WIDTH, HEIGHT);
+		if (length > 0) HUD.getSprite(0, v + HEIGHT, length, HEIGHT).draw(0, x, y, length, HEIGHT);
 	}
 }

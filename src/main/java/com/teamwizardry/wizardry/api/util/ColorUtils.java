@@ -1,6 +1,5 @@
 package com.teamwizardry.wizardry.api.util;
 
-import javax.annotation.Nonnull;
 import java.awt.*;
 import java.util.List;
 
@@ -38,7 +37,7 @@ public class ColorUtils {
 		return new Color(red, green, blue);
 	}
 
-	public static Color mixColors(@Nonnull Color color1, @Nonnull Color color2) {
+	public static Color mixColors(Color color1, Color color2) {
 
 		float r = ((color1.getRed() / 255f) + (color2.getRed() / 255f)) / 2f;
 		float g = ((color1.getGreen() / 255f) + (color2.getGreen() / 255f)) / 2f;
@@ -53,11 +52,11 @@ public class ColorUtils {
 		return new Color(r, g, b, a);
 	}
 
-	public static Color changeColorAlpha(@Nonnull Color color, int newAlpha) {
+	public static Color changeColorAlpha(Color color, int newAlpha) {
 		return new Color(color.getRed(), color.getGreen(), color.getBlue(), newAlpha);
 	}
 
-	public static Color shiftColorHueRandomly(@Nonnull Color color, double shiftAmount) {
+	public static Color shiftColorHueRandomly(Color color, double shiftAmount) {
 		return new Color(
 				(int) Math.max(0, Math.min(color.getRed() + RandUtil.nextDouble(-shiftAmount, shiftAmount), 255)),
 				(int) Math.max(0, Math.min(color.getGreen() + RandUtil.nextDouble(-shiftAmount, shiftAmount), 255)),

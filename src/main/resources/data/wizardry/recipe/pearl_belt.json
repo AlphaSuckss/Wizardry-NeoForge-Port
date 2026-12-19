@@ -1,0 +1,28 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		"GLO",
+		"L L",
+		"OLG"
+	],
+	"key": {
+		"L": {
+			"tag": "c:leathers"
+		},
+		"G": {
+			"tag": "c:ingots/gold"
+		},
+		"O": {
+			"type": "neoforge:components",
+			"items": "wizardry:orb",
+			"components": {
+				"wizardry:variant": 0
+			}
+		}
+	},
+	"result": {
+		"id": "wizardry:pearl_belt",
+		"count": 1
+	}
+}

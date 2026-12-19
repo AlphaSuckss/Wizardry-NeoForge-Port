@@ -1,39 +1,29 @@
 package com.teamwizardry.wizardry.api.capability.player.mana;
 
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
-import com.teamwizardry.librarianlib.features.saving.Savable;
-import com.teamwizardry.librarianlib.features.saving.Save;
 import com.teamwizardry.wizardry.common.network.capability.PacketUpdateManaCap;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.nbt.NBTTagCompound;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 
 import javax.annotation.Nullable;
 
-/**
- * Created by Demoniaque.
- */
-@Savable
 public class CustomManaCapability implements IManaCapability {
+	private double mana;
+	private double maxMana;
+	private double burnout;
+	private double maxBurnout;
+	@Nullable
+	private EnumBloodType bloodType;
 
-	@Save
-	double mana = 0;
-	@Save
-	double maxMana = 100;
-	@Save
-	double burnout = 100;
-	@Save
-	double maxBurnout = 100;
-	@Save
-	EnumBloodType bloodType;
-
-	CustomManaCapability() {
+	/** The store of a new player: no mana, and fully burnt out. */
+	public CustomManaCapability() {
+		this(100, 100, 0, 100);
 	}
 
 	public CustomManaCapability(double maxMana, double maxBurnout) {
-		this.maxMana = maxMana;
-		this.maxBurnout = maxBurnout;
+		this(maxMana, maxBurnout, 0, 100);
 	}
 
 	public CustomManaCapability(double maxMana, double maxBurnout, double mana, double burnout) {
@@ -50,13 +40,7 @@ public class CustomManaCapability implements IManaCapability {
 
 	@Override
 	public void setMana(double mana) {
-		this.mana = mana;
-		if (mana < 0) {
-			this.mana = 0;
-		}
-		if (mana > maxMana) {
-			this.mana = maxMana;
-		}
+		this.mana = Mth.clamp(mana, 0, maxMana);
 	}
 
 	@Override
@@ -76,13 +60,7 @@ public class CustomManaCapability implements IManaCapability {
 
 	@Override
 	public void setBurnout(double burnout) {
-		this.burnout = burnout;
-		if (burnout < 0) {
-			this.burnout = 0;
-		}
-		if (burnout > maxBurnout) {
-			this.burnout = maxBurnout;
-		}
+		this.burnout = Mth.clamp(burnout, 0, maxBurnout);
 	}
 
 	@Override
@@ -95,8 +73,8 @@ public class CustomManaCapability implements IManaCapability {
 		this.maxBurnout = maxBurnout;
 	}
 
-	@Override
 	@Nullable
+	@Override
 	public EnumBloodType getBloodType() {
 		return bloodType;
 	}
@@ -107,18 +85,30 @@ public class CustomManaCapability implements IManaCapability {
 	}
 
 	@Override
-	public NBTTagCompound serializeNBT() {
-		return (NBTTagCompound) ManaCapabilityStorage.INSTANCE.writeNBT(ManaCapabilityProvider.MANA_CAPABILITY, this, null);
+	public CompoundTag serializeNBT() {
+		return ManaCapabilityStorage.write(this);
 	}
 
 	@Override
-	public void deserializeNBT(NBTTagCompound compound) {
-		ManaCapabilityStorage.INSTANCE.readNBT(ManaCapabilityProvider.MANA_CAPABILITY, this, null, compound);
+	public void deserializeNBT(CompoundTag compound) {
+		ManaCapabilityStorage.read(this, compound);
+	}
+
+	private boolean unsent;
+	private int sentAt = -100;
+
+	/** Sends what dataChanged held back. */
+	public void flush(Entity entity) {
+		if (unsent) dataChanged(entity);
 	}
 
 	@Override
 	public void dataChanged(Entity entity) {
-		if ((entity != null) && entity instanceof EntityPlayer && !entity.getEntityWorld().isRemote)
-			PacketHandler.NETWORK.sendTo(new PacketUpdateManaCap(serializeNBT()), (EntityPlayerMP) entity);
+		if (!(entity instanceof ServerPlayer player)) return;
+		// Mana changes all the time. A few times a second is enough to see it, and the rest waits for flush.
+		unsent = player.tickCount - sentAt < 4 && player.tickCount >= sentAt;
+		if (unsent) return;
+		sentAt = player.tickCount;
+		PacketHandler.NETWORK.sendTo(new PacketUpdateManaCap(serializeNBT()), player);
 	}
 }

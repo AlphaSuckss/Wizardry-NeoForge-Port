@@ -1,12 +1,11 @@
 package com.teamwizardry.wizardry.api.spell;
 
-import com.teamwizardry.librarianlib.core.LibrarianLib;
-import com.teamwizardry.librarianlib.features.utilities.AnnotationHelper;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.spell.annotation.RegisterDataType;
-import net.minecraft.nbt.NBTBase;
+import com.teamwizardry.wizardry.lib.core.LibrarianLib;
+import com.teamwizardry.wizardry.lib.features.helpers.AnnotationHelper;
+import net.minecraft.nbt.Tag;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -22,7 +21,7 @@ public class ProcessData {
 	
 	private ProcessData() {}
 
-	public <T extends NBTBase, E> void registerDataType(@Nonnull Class<E> type, @Nonnull Class<T> storageType, @Nonnull Process<T, E> process) throws DataInitException {
+	public <T extends Tag, E> void registerDataType(Class<E> type, Class<T> storageType, Process<T, E> process) throws DataInitException {
 		String dataTypeName = type.getName();
 		if( datatypeRegistry.containsKey(dataTypeName) )
 			throw new DataInitException("Datatype '" + dataTypeName + "' is already registered.");
@@ -32,7 +31,7 @@ public class ProcessData {
 	}
 	
 	@SuppressWarnings("unchecked")
-	public <E> DataType getDataType(@Nonnull Class<E> type) {
+	public <E> DataType getDataType(Class<E> type) {
 		String dataTypeName = type.getName();
 		DatatypeEntry<?, ?> entry = datatypeRegistry.get(dataTypeName);
 		if( entry == null )
@@ -45,61 +44,21 @@ public class ProcessData {
 
 	@SuppressWarnings({ "unchecked", "rawtypes" })
 	public void registerAnnotatedDataTypes() {
-		AnnotationHelper.INSTANCE.findAnnotatedClasses(LibrarianLib.PROXY.getAsmDataTable(), Process.class, RegisterDataType.class, (clazz, info) -> {
-			String storageTypeClassName = info.getString("storageType");
-			String dataTypeClassName = info.getString("dataType");
-			
-			// Lookup class names
-			Class<? extends NBTBase> storageTypeClass;
+		AnnotationHelper.findAnnotatedClasses(RegisterDataType.class, (type, info) -> {
 			try {
-				Class<?> storageTypeClass2 = Class.forName(storageTypeClassName);
-				if( !NBTBase.class.isAssignableFrom(storageTypeClass2) ) {
-					Wizardry.LOGGER.error("Storage Class '" + storageTypeClassName + "' is not derived from NBTBase.");
-					return null;
-				}
-				storageTypeClass = (Class<? extends NBTBase>)storageTypeClass2;
+				Class<?> storageType = Class.forName((String) info.get("storageType"));
+				Class<?> dataType = Class.forName((String) info.get("dataType"));
+				registerDataType(dataType, (Class) storageType, (Process) type.getConstructor().newInstance());
+			} catch (ReflectiveOperationException | DataInitException e) {
+				Wizardry.LOGGER.error("Something went wrong when creating instance of '{}'.", type, e);
 			}
-			catch (ClassNotFoundException e) {
-				Wizardry.LOGGER.error("Storage Class '" + storageTypeClassName + "' not existing.", e);
-				return null;
-			}
-			
-			Class<?> dataTypeClass;
-			try {
-				dataTypeClass = Class.forName(dataTypeClassName);
-			}
-			catch(ClassNotFoundException e) {
-				Wizardry.LOGGER.error("Storage Class '" + dataTypeClassName + "' not existing.", e);
-				return null;
-			}
-			
-			// Instantiate and register
-			try {
-				Constructor<?>  ctor = clazz.getConstructor();
-				Object object = ctor.newInstance();
-				if( !(object instanceof Process) ) {
-					Wizardry.LOGGER.error("Data type class is not derived from ProcessData.Process");
-					return null;
-				}					
-					
-				registerDataType(dataTypeClass, storageTypeClass, (Process)object);
-			} catch (NoSuchMethodException | SecurityException | InstantiationException | IllegalAccessException | IllegalArgumentException | InvocationTargetException | DataInitException e) {
-				Wizardry.LOGGER.error("Something went wrong when creating instance of '" + clazz + "'.", e);
-				return null;
-			}
-
-			return null;
 		});
 	}
-	
-	////////////////
 
 	public interface DataType {
-		@Nonnull
-		NBTBase serialize(@Nullable Object object);
+		Tag serialize(@Nullable Object object);
 
-		@Nonnull
-		Object deserialize(@Nonnull NBTBase object);
+		Object deserialize(Tag object);
 	}
 
 	////////////////
@@ -110,15 +69,14 @@ public class ProcessData {
 
 	////////////////
 
-	public interface Process<T extends NBTBase, E> {
-		@Nonnull
+	public interface Process<T extends Tag, E> {
 		T serialize(@Nullable E object);
 
 		@Nullable
-		E deserialize(@Nonnull T object);
+		E deserialize(T object);
 	}
 	
-	public static class DatatypeEntry<T extends NBTBase, E> implements DataType {
+	public static class DatatypeEntry<T extends Tag, E> implements DataType {
 
 		private final String dataTypeName;
 		private final Class<E> dataTypeClazz;
@@ -146,8 +104,7 @@ public class ProcessData {
 
 		@SuppressWarnings("unchecked")
 		@Override
-		@Nonnull
-		public NBTBase serialize(@Nullable Object object) {
+		public Tag serialize(@Nullable Object object) {
 			if( object != null ) {
 				if( !dataTypeClazz.isAssignableFrom(object.getClass()) )
 					throw new DataSerializationException("Object to serialize must be at least of class '" + dataTypeClazz + "'");
@@ -157,8 +114,7 @@ public class ProcessData {
 
 		@Override
 		@SuppressWarnings("unchecked")
-		@Nonnull
-		public Object deserialize(@Nonnull NBTBase object) {
+		public Object deserialize(Tag object) {
 			if( !isClassEqual(storageTypeClazz, object.getClass()) )
 				throw new DataSerializationException("Storage object to deserialize must be of class '" + storageTypeClazz + "'");
 			E obj = ioProcess.deserialize((T) object);

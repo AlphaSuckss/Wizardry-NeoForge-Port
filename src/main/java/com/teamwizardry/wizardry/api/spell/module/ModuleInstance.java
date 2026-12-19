@@ -1,8 +1,9 @@
 package com.teamwizardry.wizardry.api.spell.module;
 
-import com.teamwizardry.librarianlib.core.LibrarianLib;
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
-import com.teamwizardry.librarianlib.features.network.PacketHandler;
+import net.minecraft.core.registries.BuiltInRegistries;
+import com.teamwizardry.wizardry.lib.core.LibrarianLib;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
+import com.teamwizardry.wizardry.lib.features.network.PacketHandler;
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.SpellObjectManager;
 import com.teamwizardry.wizardry.api.capability.world.WizardryWorld;
@@ -18,22 +19,21 @@ import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeRegistry.Attribute;
 import com.teamwizardry.wizardry.api.util.DefaultHashMap;
 import com.teamwizardry.wizardry.common.network.PacketRenderSpell;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemBlock;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.nbt.*;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.fml.common.network.NetworkRegistry;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.NeoForge;
+import com.teamwizardry.wizardry.lib.features.network.NetworkRegistry;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.awt.*;
 import java.util.*;
@@ -58,8 +58,8 @@ public abstract class ModuleInstance {
 	protected ModuleInstanceModifier[] applicableModifiers = null;
 
 	@Nullable
-	public static ModuleInstance deserialize(NBTTagString tagString) {
-		return ModuleRegistry.INSTANCE.getModule(tagString.getString());
+	public static ModuleInstance deserialize(StringTag tagString) {
+		return ModuleRegistry.INSTANCE.getModule(tagString.getAsString());
 	}
 
 	@Nullable
@@ -117,13 +117,12 @@ public abstract class ModuleInstance {
 	 * Will render whatever GL code is specified here while the spell is being held by the
 	 * player's hand.
 	 */
-	@Nonnull
-	@SideOnly(Side.CLIENT)
-	public SpellData renderVisualization(@Nonnull World world, @Nonnull SpellData data, @Nonnull SpellRing ring, float partialTicks) {
+	@OnlyIn(Dist.CLIENT)
+	public SpellData renderVisualization(Level world, SpellData data, SpellRing ring, float partialTicks) {
 		return standardRenderVisualization(data, ring, partialTicks);
 	}
 
-	public final SpellData standardRenderVisualization(@Nonnull SpellData data, @Nonnull SpellRing ring, float partialTicks) {
+	public final SpellData standardRenderVisualization(SpellData data, SpellRing ring, float partialTicks) {
 		return data;
 	}
 
@@ -142,15 +141,15 @@ public abstract class ModuleInstance {
 	 * @param caster gets the caster's held item for convenience.
 	 */
 	@Nullable
-	public final IBlockState getSelectedBlockState(EntityLivingBase caster) {
-		ItemStack hand = caster.getHeldItemMainhand();
+	public final BlockState getSelectedBlockState(LivingEntity caster) {
+		ItemStack hand = caster.getMainHandItem();
 		if (hand.isEmpty()) return null;
 		if (NBTHelper.hasNBTEntry(hand, "selected")) {
 
-			NBTTagCompound compound = NBTHelper.getCompound(hand, "selected");
+			CompoundTag compound = NBTHelper.getCompound(hand, "selected");
 			if (compound == null) return null;
 
-			return NBTUtil.readBlockState(compound);
+			return NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), compound);
 		}
 
 		return null;
@@ -160,19 +159,19 @@ public abstract class ModuleInstance {
 	 * Gets all of the itemstacks in the player's inventory that match a given itemstack
 	 * Modified to take a blockstate instead for convenience.
 	 */
-	public final List<ItemStack> getAllOfStackFromInventory(@Nonnull EntityPlayer player, @Nonnull IBlockState state) {
+	public final List<ItemStack> getAllOfStackFromInventory(Player player, BlockState state) {
 		List<ItemStack> stacks = new ArrayList<>();
 
-		World world = player.world;
-		ItemStack search = state.getBlock().getItem(world, null, state);
+		Level world = player.level();
+		ItemStack search = new ItemStack(state.getBlock());
 
 		if (search.isEmpty()) return stacks;
 
-		for (ItemStack stack : player.inventory.mainInventory) {
+		for (ItemStack stack : player.getInventory().items) {
 			if (stack == null || stack.isEmpty()) continue;
-			if (!(stack.getItem() instanceof ItemBlock)) continue;
+			if (!(stack.getItem() instanceof BlockItem)) continue;
 
-			if (!ItemStack.areItemsEqual(stack, search)) continue;
+			if (!ItemStack.isSameItem(stack, search)) continue;
 
 			stacks.add(stack);
 		}
@@ -183,16 +182,16 @@ public abstract class ModuleInstance {
 	/**
 	 * Gets all of the itemstacks in the player's inventory that match a given itemstack
 	 */
-	public final List<ItemStack> getAllOfStackFromInventory(@Nonnull EntityPlayer player, @Nonnull ItemStack search) {
+	public final List<ItemStack> getAllOfStackFromInventory(Player player, ItemStack search) {
 		List<ItemStack> stacks = new ArrayList<>();
 
 		if (search.isEmpty()) return stacks;
 
-		for (ItemStack stack : player.inventory.mainInventory) {
+		for (ItemStack stack : player.getInventory().items) {
 			if (stack == null || stack.isEmpty()) continue;
-			if (!(stack.getItem() instanceof ItemBlock)) continue;
+			if (!(stack.getItem() instanceof BlockItem)) continue;
 
-			if (!ItemStack.areItemsEqual(stack, search)) continue;
+			if (!ItemStack.isSameItem(stack, search)) continue;
 
 			stacks.add(stack);
 		}
@@ -204,9 +203,9 @@ public abstract class ModuleInstance {
 	 * Convenience method for Module#getAllOfStackFromInventory
 	 * Modified to take a blockstate instead for convenience.
 	 */
-	public final int getCountOfStackFromInventory(@Nonnull EntityPlayer player, @Nonnull IBlockState state) {
-		World world = player.world;
-		ItemStack search = state.getBlock().getItem(world, null, state);
+	public final int getCountOfStackFromInventory(Player player, BlockState state) {
+		Level world = player.level();
+		ItemStack search = new ItemStack(state.getBlock());
 
 		List<ItemStack> stacks = getAllOfStackFromInventory(player, search);
 		int count = 0;
@@ -220,7 +219,7 @@ public abstract class ModuleInstance {
 	/**
 	 * Convenience method for Module#getAllOfStackFromInventory
 	 */
-	public final int getCountOfStackFromInventory(@Nonnull EntityPlayer player, @Nonnull ItemStack search) {
+	public final int getCountOfStackFromInventory(Player player, ItemStack search) {
 		List<ItemStack> stacks = getAllOfStackFromInventory(player, search);
 		int count = 0;
 		for (ItemStack stack : stacks) {
@@ -233,7 +232,7 @@ public abstract class ModuleInstance {
 	/**
 	 * Convenience method for Module#getAllOfStackFromInventory
 	 */
-	public final int getCountOfStacks(@Nonnull Collection<ItemStack> stacks) {
+	public final int getCountOfStacks(Collection<ItemStack> stacks) {
 		int count = 0;
 		for (ItemStack stack : stacks) {
 			count += stack.getCount();
@@ -270,7 +269,6 @@ public abstract class ModuleInstance {
 	/**
 	 * Represents the readable name of this module. Viewed in the worktable.
 	 */
-	@Nonnull
 	public final String getReadableName() {
 		return LibrarianLib.PROXY.translate(getNameKey());
 	}
@@ -278,7 +276,6 @@ public abstract class ModuleInstance {
 	/**
 	 * Represents the readable name of this module. Viewed in the worktable.
 	 */
-	@Nonnull
 	public final String getNameKey() {
 		return "wizardry.spell." + moduleNBTKey + ".name";
 	}
@@ -286,7 +283,6 @@ public abstract class ModuleInstance {
 	/**
 	 * The description of what this module does.
 	 */
-	@Nonnull
 	public final String getDescription() {
 		return LibrarianLib.PROXY.translate(getDescriptionKey());
 	}
@@ -294,24 +290,23 @@ public abstract class ModuleInstance {
 	/**
 	 * Convenience method for renderVisualization
 	 */
-	@Nonnull
-	public final IBlockState getCachableBlockstate(@Nonnull World world, @Nonnull BlockPos targetBlock, @Nonnull SpellData data) {
+	public final BlockState getCachableBlockstate(Level world, BlockPos targetBlock, SpellData data) {
 		BlockStateCache cacheData = data.getData(SpellData.DefaultKeys.BLOCKSTATE_CACHE);
-		Map<BlockPos, IBlockState> cache;
+		Map<BlockPos, BlockState> cache;
 
-		IBlockState state;
+		BlockState state;
 		if (cacheData != null && cacheData.getBlockStateCache() != null) {
 
 			cache = cacheData.getBlockStateCache();
 			if (cache.containsKey(targetBlock)) {
 				return cache.get(targetBlock);
 			} else {
-				cache.put(targetBlock, state = world.getBlockState(targetBlock));
+				cache.put(targetBlock.immutable(), state = world.getBlockState(targetBlock));
 				data.addData(BLOCKSTATE_CACHE, new BlockStateCache(cache));
 			}
 		} else {
 			cache = new HashMap<>();
-			cache.put(targetBlock, state = world.getBlockState(targetBlock));
+			cache.put(targetBlock.immutable(), state = world.getBlockState(targetBlock));
 			data.addData(BLOCKSTATE_CACHE, new BlockStateCache(cache));
 		}
 
@@ -327,7 +322,6 @@ public abstract class ModuleInstance {
 		return detailedInfo;
 	}
 
-	@Nonnull
 	public final List<String> getDetailedInfo(Attribute attribute) {
 		List<String> detailedInfo = new ArrayList<>();
 		String infoKey = getDescriptionKey() + ".";
@@ -374,12 +368,10 @@ public abstract class ModuleInstance {
 	/**
 	 * The description of what this module does.
 	 */
-	@Nonnull
 	public final String getDescriptionKey() {
 		return "wizardry.spell." + moduleNBTKey + ".desc";
 	}
 
-	@Nonnull
 	public final Color getPrimaryColor() {
 		return primaryColor;
 	}
@@ -416,7 +408,6 @@ public abstract class ModuleInstance {
 		return attributeRanges.get(AttributeRegistry.BURNOUT_MULTI).min;
 	}
 
-	@Nonnull
 	public final Color getSecondaryColor() {
 		return secondaryColor;
 	}
@@ -458,15 +449,15 @@ public abstract class ModuleInstance {
 	/**
 	 * Only return false if the spellData cannot be taxed from mana. Return true otherwise.
 	 */
-	public boolean run(@Nonnull World world, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	public boolean run(Level world, SpellData spell, SpellRing spellRing) {
 		return true;
 	}
 
 	/**
 	 * This method runs client side when the spellData runs. Spawn particles here.
 	 */
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(@Nonnull World world, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, SpellData spell, SpellRing spellRing) {
 	}
 
 	/**
@@ -474,36 +465,16 @@ public abstract class ModuleInstance {
 	 *
 	 * @param data    The spellData associated with it.
 	 * @param ring    The SpellRing made with this.
+	 * @param lingers Whether this is another tick of a lingering spell.
 	 * @return If the spellData has succeeded.
 	 */
-	public final boolean castSpell(@Nonnull World world, @Nonnull SpellData data, @Nonnull SpellRing ring) {
-		if (world.isRemote) return true;
+	public final boolean castSpell(Level world, SpellData data, SpellRing ring, boolean lingers) {
+		if (world.isClientSide) return true;
 
-		boolean success;
-
-		boolean ranOnce = false;
-		NBTTagList list = data.getDataWithFallback(SpellData.DefaultKeys.TAG_LIST, new NBTTagList());
-		for (NBTBase base : list) {
-			if (base instanceof NBTTagString) {
-				if (((NBTTagString) base).getString().equals(ring.getUniqueID().toString())) {
-					ranOnce = true;
-					break;
-				}
-			}
-		}
-		if (moduleClass instanceof ILingeringModule && !ranOnce) {
-			WizardryWorld worldCap = WizardryWorldCapability.get(world);
-
-			list.appendTag(new NBTTagString(ring.getUniqueID().toString()));
-			data.addData(SpellData.DefaultKeys.TAG_LIST, list);
-			success = internalCastSpell(world, data, ring) && ((ILingeringModule) moduleClass).runOnStart(world, data, ring);
-
-			if (success) {
-				worldCap.getSpellObjectManager().addLingering(new SpellObjectManager.LingeringObject(world, data, ring), ((ILingeringModule) moduleClass).getLingeringTime(world, data, ring));
-			}
-
-		} else {
-			success = internalCastSpell(world, data, ring);
+		boolean success = internalCastSpell(world, data, ring);
+		if (success && !lingers && moduleClass instanceof ILingeringModule lingering) {
+			success = lingering.runOnStart(world, data, ring);
+			if (success) WizardryWorldCapability.get(world).getSpellObjectManager().addLingering(new SpellObjectManager.LingeringObject(world, data, ring), lingering.getLingeringTime(world, data, ring));
 		}
 
 		if (success || ignoreResultsForRendering()) {
@@ -513,29 +484,29 @@ public abstract class ModuleInstance {
 		return success;
 	}
 
-	private boolean internalCastSpell(@Nonnull World world, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	private boolean internalCastSpell(Level world, SpellData spell, SpellRing spellRing) {
 		SpellCastEvent event = new SpellCastEvent(world, spellRing, spell);
-		MinecraftForge.EVENT_BUS.post(event);
-
-		return !event.isCanceled() && run(world, spell, spellRing);
+		return !NeoForge.EVENT_BUS.post(event).isCanceled() && run(world, event.getSpellData(), event.getSpellRing());
 	}
 
-	public final void sendRenderPacket(@Nonnull World world, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Vec3d target = spell.getTargetWithFallback(world);
+	/** Particles are hard to see from further away. */
+	private static final int RENDER_RANGE = 128;
 
-		if (target != null)
+	public final void sendRenderPacket(Level world, SpellData spell, SpellRing spellRing) {
+		Vec3 target = spell.getTargetWithFallback(world);
+
+		if (target != null && PacketHandler.NETWORK.isAnyoneAround(world, target, RENDER_RANGE))
 			PacketHandler.NETWORK.sendToAllAround(new PacketRenderSpell(spell, spellRing),
-					new NetworkRegistry.TargetPoint(world.provider.getDimension(), target.x, target.y, target.z, 256));
+					new NetworkRegistry.TargetPoint(world, target.x, target.y, target.z, RENDER_RANGE));
 	}
 
-	@Nonnull
-	public final NBTTagString serialize() {
-		return new NBTTagString(getNBTKey());
+	public final StringTag serialize() {
+		return StringTag.valueOf(getNBTKey());
 	}
 
 	public ResourceLocation getIconLocation() {
 		if (icon == null)
-			return new ResourceLocation(Wizardry.MODID, "textures/gui/worktable/icons/" + getNBTKey() + ".png");
+			return Wizardry.location("textures/gui/worktable/icons/" + getNBTKey() + ".png");
 		return icon;
 	}
 }

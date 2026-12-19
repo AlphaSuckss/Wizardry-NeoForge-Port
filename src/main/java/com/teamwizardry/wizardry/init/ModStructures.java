@@ -2,13 +2,13 @@ package com.teamwizardry.wizardry.init;
 
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.structure.StructureManager;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.BlockPos;
 
 public final class ModStructures {
 
-	public static final ResourceLocation CRAFTING_PLATE = new ResourceLocation(Wizardry.MODID, "crafting_plate");
-	public static final ResourceLocation MANA_BATTERY = new ResourceLocation(Wizardry.MODID, "mana_battery");
+	public static final ResourceLocation CRAFTING_PLATE = Wizardry.location("crafting_plate");
+	public static final ResourceLocation MANA_BATTERY = Wizardry.location("mana_battery");
 	public static StructureManager structureManager;
 
 	private ModStructures() {

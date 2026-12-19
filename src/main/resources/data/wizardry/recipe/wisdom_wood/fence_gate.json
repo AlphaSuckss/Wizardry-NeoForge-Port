@@ -1,0 +1,20 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "misc",
+	"pattern": [
+		"ABA",
+		"ABA"
+	],
+	"key": {
+		"B": {
+			"item": "wizardry:wisdom_wood_planks"
+		},
+		"A": {
+			"item": "wizardry:wisdom_stick"
+		}
+	},
+	"result": {
+		"id": "wizardry:wisdom_wood_fence_gate",
+		"count": 3
+	}
+}

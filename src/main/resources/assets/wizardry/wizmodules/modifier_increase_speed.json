@@ -3,10 +3,24 @@
 	"reference_module_id": "modifier",
 	"item": "minecraft:dragon_breath",
 	"modifiers": [
-		{ "attribute": "speed", "operation": "add", "amount": 1 },
-		{ "attribute": "mana", "operation": "multiply", "amount": 1.1 },
-		{ "attribute": "burnout", "operation": "multiply", "amount": 1.1 }
+		{
+			"attribute": "speed",
+			"operation": "add",
+			"amount": 1
+		},
+		{
+			"attribute": "mana",
+			"operation": "multiply",
+			"amount": 1.1
+		},
+		{
+			"attribute": "burnout",
+			"operation": "multiply",
+			"amount": 1.1
+		}
 	],
-	"tags": [  ],
-	"hidden_tags": [ "normal" ]
+	"tags": [],
+	"hidden_tags": [
+		"normal"
+	]
 }

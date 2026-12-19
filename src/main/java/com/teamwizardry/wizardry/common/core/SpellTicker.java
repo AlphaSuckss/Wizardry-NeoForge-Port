@@ -1,43 +1,26 @@
 package com.teamwizardry.wizardry.common.core;
 
 import com.teamwizardry.wizardry.Wizardry;
+import com.teamwizardry.wizardry.api.block.FluidTracker;
 import com.teamwizardry.wizardry.api.capability.world.WizardryWorld;
 import com.teamwizardry.wizardry.api.capability.world.WizardryWorldCapability;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.PlayerEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
-/**
- * Created by Demoniaque.
- */
-@Mod.EventBusSubscriber(modid = Wizardry.MODID)
-public class SpellTicker {
-
-	@SubscribeEvent
-	public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-		if (event.player.world.isRemote) return;
-
-		WizardryWorld cap = WizardryWorldCapability.get(event.player.world);
-		if (cap == null) return;
-
-		//	PacketHandler.NETWORK.sendToDimension(new PacketSyncWizardryWorld(cap.serializeNBT()), event.player.world.provider.getDimension());
+@EventBusSubscriber(modid = Wizardry.MODID)
+public final class SpellTicker {
+	private SpellTicker() {
 	}
 
 	@SubscribeEvent
-	public static void tick(TickEvent.WorldTickEvent event) {
-		if (event.world.isRemote) return;
-		if (event.phase != TickEvent.Phase.END) return;
-
-		World world = event.world;
-		WizardryWorld worldCap = WizardryWorldCapability.get(world);
-
-		if (worldCap == null) return;
-
-		//PacketHandler.NETWORK.sendToDimension(new PacketSyncWizardryWorld(worldCap.serializeNBT()), world.provider.getDimension())
-		worldCap.getSpellObjectManager().tick(onChange -> {
+	public static void tick(LevelTickEvent.Post event) {
+		if (!(event.getLevel() instanceof ServerLevel level)) return;
+		FluidTracker.INSTANCE.tick(level);
+		WizardryWorld data = WizardryWorldCapability.get(level);
+		data.getTimeLock().tick(level);
+		data.getSpellObjectManager().tick(onChange -> {
 		});
 	}
-
 }

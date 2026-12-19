@@ -1,17 +1,16 @@
 package com.teamwizardry.wizardry.api.spell;
 
-import com.teamwizardry.wizardry.api.capability.player.mana.DefaultManaCapability;
+import net.minecraft.core.registries.BuiltInRegistries;
+import com.teamwizardry.wizardry.api.capability.player.mana.CustomManaCapability;
 import com.teamwizardry.wizardry.api.capability.player.mana.IManaCapability;
 import com.teamwizardry.wizardry.api.spell.ProcessData.Process;
 import com.teamwizardry.wizardry.api.spell.annotation.RegisterDataType;
-import net.minecraft.block.state.IBlockState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.*;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.*;
 
@@ -20,219 +19,203 @@ public class SpellDataTypes {
 	private SpellDataTypes() {
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagInt", dataType = "java.lang.Integer")
-	public static class IntegerType implements Process<NBTTagInt, Integer> {
-		@NotNull
+	@RegisterDataType(storageType = "net.minecraft.nbt.IntTag", dataType = "java.lang.Integer")
+	public static class IntegerType implements Process<IntTag, Integer> {
 		@Override
-		public NBTTagInt serialize(Integer object) {
-			if (object == null) return new NBTTagInt(1);
-			return new NBTTagInt(object);
+		public IntTag serialize(Integer object) {
+			if (object == null) return IntTag.valueOf(1);
+			return IntTag.valueOf(object);
 		}
 
 		@Override
-		public Integer deserialize(@NotNull NBTTagInt object) {
-			return object.getInt();
+		public Integer deserialize(IntTag object) {
+			return object.getAsInt();
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagList", dataType = "net.minecraft.nbt.NBTTagList")
-	public static class NBTTagListType implements Process<NBTTagList, NBTTagList> {
-		@NotNull
+	@RegisterDataType(storageType = "net.minecraft.nbt.ListTag", dataType = "net.minecraft.nbt.ListTag")
+	public static class NBTTagListType implements Process<ListTag, ListTag> {
 		@Override
-		public NBTTagList serialize(NBTTagList object) {
-			return object == null ? new NBTTagList() : object;
+		public ListTag serialize(ListTag object) {
+			return object == null ? new ListTag() : object;
 		}
 
 		@Override
-		public NBTTagList deserialize(@NotNull NBTTagList object) {
+		public ListTag deserialize(ListTag object) {
 			return object;
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagCompound", dataType = "net.minecraft.nbt.NBTTagCompound")
-	public static class NBTTagCompoundType implements Process<NBTTagCompound, NBTTagCompound> {
-		@NotNull
+	@RegisterDataType(storageType = "net.minecraft.nbt.CompoundTag", dataType = "net.minecraft.nbt.CompoundTag")
+	public static class NBTTagCompoundType implements Process<CompoundTag, CompoundTag> {
 		@Override
-		public NBTTagCompound serialize(NBTTagCompound object) {
-			return object == null ? new NBTTagCompound() : object;
+		public CompoundTag serialize(CompoundTag object) {
+			return object == null ? new CompoundTag() : object;
 		}
 
 		@Override
-		public NBTTagCompound deserialize(@NotNull NBTTagCompound object) {
+		public CompoundTag deserialize(CompoundTag object) {
 			return object;
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagFloat", dataType = "java.lang.Float")
-	public static class FloatType implements Process<NBTTagFloat, Float> {
-		@NotNull
+	@RegisterDataType(storageType = "net.minecraft.nbt.FloatTag", dataType = "java.lang.Float")
+	public static class FloatType implements Process<FloatTag, Float> {
 		@Override
-		public NBTTagFloat serialize(Float object) {
-			return new NBTTagFloat(object);
+		public FloatTag serialize(Float object) {
+			return FloatTag.valueOf(object);
 		}
 
 		@Override
-		public Float deserialize(@NotNull NBTTagFloat object) {
-			return object.getFloat();
+		public Float deserialize(FloatTag object) {
+			return object.getAsFloat();
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagCompound", dataType = "net.minecraft.util.math.Vec3d")
-	public static class Vec3dType implements Process<NBTTagCompound, Vec3d> {
-		@NotNull
+	@RegisterDataType(storageType = "net.minecraft.nbt.CompoundTag", dataType = "net.minecraft.world.phys.Vec3")
+	public static class Vec3dType implements Process<CompoundTag, Vec3> {
 		@Override
-		public NBTTagCompound serialize(Vec3d object) {
-			NBTTagCompound compound = new NBTTagCompound();
-			compound.setDouble("x", object.x);
-			compound.setDouble("y", object.y);
-			compound.setDouble("z", object.z);
+		public CompoundTag serialize(Vec3 object) {
+			CompoundTag compound = new CompoundTag();
+			compound.putDouble("x", object.x);
+			compound.putDouble("y", object.y);
+			compound.putDouble("z", object.z);
 			return compound;
 		}
 
 		@Override
-		public Vec3d deserialize(@NotNull NBTTagCompound object) {
-			if (!object.hasKey("x", 6) || !object.hasKey("y", 6) || !object.hasKey("z", 6))
-				return Vec3d.ZERO;
+		public Vec3 deserialize(CompoundTag object) {
+			if (!object.contains("x", 6) || !object.contains("y", 6) || !object.contains("z", 6))
+				return Vec3.ZERO;
 			double x = object.getDouble("x");
 			double y = object.getDouble("y");
 			double z = object.getDouble("z");
-			return new Vec3d(x, y, z);
+			return new Vec3(x, y, z);
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagString", dataType = "java.lang.String")
-	public static class CustomTagType implements Process<NBTTagString, String> {
+	@RegisterDataType(storageType = "net.minecraft.nbt.StringTag", dataType = "java.lang.String")
+	public static class CustomTagType implements Process<StringTag, String> {
 
-		@Nonnull
 		@Override
-		public NBTTagString serialize(String object) {
-			return new NBTTagString(object);
+		public StringTag serialize(String object) {
+			return StringTag.valueOf(object);
 		}
 
 		@Nullable
 		@Override
-		public String deserialize(@NotNull NBTTagString object) {
-			return object.getString();
+		public String deserialize(StringTag object) {
+			return object.getAsString();
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagString", dataType = "java.util.UUID")
-	public static class UUIDType implements Process<NBTTagString, UUID> {
-		@Nonnull
+	@RegisterDataType(storageType = "net.minecraft.nbt.StringTag", dataType = "java.util.UUID")
+	public static class UUIDType implements Process<StringTag, UUID> {
 		@Override
-		public NBTTagString serialize(UUID object) {
-			return new NBTTagString(object.toString());
+		public StringTag serialize(UUID object) {
+			return StringTag.valueOf(object.toString());
 		}
 
 		@Nullable
 		@Override
-		public UUID deserialize(@NotNull NBTTagString object) {
-			return UUID.fromString(object.getString());
+		public UUID deserialize(StringTag object) {
+			return UUID.fromString(object.getAsString());
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagLong", dataType = "net.minecraft.util.math.BlockPos")
-	public static class BlockPosType implements Process<NBTTagLong, BlockPos> {
-		@NotNull
+	@RegisterDataType(storageType = "net.minecraft.nbt.LongTag", dataType = "net.minecraft.core.BlockPos")
+	public static class BlockPosType implements Process<LongTag, BlockPos> {
 		@Override
-		public NBTTagLong serialize(BlockPos object) {
-			if (object == null) return new NBTTagLong(-1L);
-			return new NBTTagLong(object.toLong());
+		public LongTag serialize(BlockPos object) {
+			if (object == null) return LongTag.valueOf(-1L);
+			return LongTag.valueOf(object.asLong());
 		}
 
 		@Override
-		public BlockPos deserialize(@NotNull NBTTagLong object) {
-			return BlockPos.fromLong(object.getLong());
-		}
-	}
-
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagString", dataType = "net.minecraft.util.EnumFacing")
-	public static class EnumFacingType implements Process<NBTTagString, EnumFacing> {
-		@NotNull
-		@Override
-		public NBTTagString serialize(EnumFacing object) {
-			if (object == null) return new NBTTagString("UP");
-			return new NBTTagString(object.name());
-		}
-
-		@Override
-		public EnumFacing deserialize(@NotNull NBTTagString object) {
-			return EnumFacing.valueOf(object.getString());
+		public BlockPos deserialize(LongTag object) {
+			return BlockPos.of(object.getAsLong());
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagCompound", dataType = "com.teamwizardry.wizardry.api.capability.player.mana.IManaCapability")
-	public static class ManaCapabilityType implements Process<NBTTagCompound, IManaCapability> {
-		@NotNull
+	@RegisterDataType(storageType = "net.minecraft.nbt.StringTag", dataType = "net.minecraft.core.Direction")
+	public static class EnumFacingType implements Process<StringTag, Direction> {
 		@Override
-		public NBTTagCompound serialize(IManaCapability object) {
-			if (object == null) return new NBTTagCompound();
+		public StringTag serialize(Direction object) {
+			if (object == null) return StringTag.valueOf("UP");
+			return StringTag.valueOf(object.name());
+		}
+
+		@Override
+		public Direction deserialize(StringTag object) {
+			return Direction.valueOf(object.getAsString());
+		}
+	}
+
+	@RegisterDataType(storageType = "net.minecraft.nbt.CompoundTag", dataType = "com.teamwizardry.wizardry.api.capability.player.mana.IManaCapability")
+	public static class ManaCapabilityType implements Process<CompoundTag, IManaCapability> {
+		@Override
+		public CompoundTag serialize(IManaCapability object) {
+			if (object == null) return new CompoundTag();
 			return object.serializeNBT();
 		}
 
 		@Override
-		public IManaCapability deserialize(@NotNull NBTTagCompound object) {
-			DefaultManaCapability cap = new DefaultManaCapability();
+		public IManaCapability deserialize(CompoundTag object) {
+			CustomManaCapability cap = new CustomManaCapability();
 			cap.deserializeNBT(object);
 			return cap;
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagCompound", dataType = "net.minecraft.block.state.IBlockState")
-	public static class BlockStateType implements Process<NBTTagCompound, IBlockState> {
-		@NotNull
+	@RegisterDataType(storageType = "net.minecraft.nbt.CompoundTag", dataType = "net.minecraft.world.level.block.state.BlockState")
+	public static class BlockStateType implements Process<CompoundTag, BlockState> {
 		@Override
-		public NBTTagCompound serialize(IBlockState object) {
-			NBTTagCompound nbtState = new NBTTagCompound();
-			if (object == null) return nbtState;
-			NBTUtil.writeBlockState(nbtState, object);
-			return nbtState;
+		public CompoundTag serialize(BlockState object) {
+			return object == null ? new CompoundTag() : NbtUtils.writeBlockState(object);
 		}
 
 		@Override
-		public IBlockState deserialize(@NotNull NBTTagCompound object) {
-			return NBTUtil.readBlockState(object);
+		public BlockState deserialize(CompoundTag object) {
+			return NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), object);
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagLong", dataType = "java.lang.Long")
-	public static class LongType implements Process<NBTTagLong, Long> {
-		@NotNull
+	@RegisterDataType(storageType = "net.minecraft.nbt.LongTag", dataType = "java.lang.Long")
+	public static class LongType implements Process<LongTag, Long> {
 		@Override
-		public NBTTagLong serialize(Long object) {
-			if (object == null) return new NBTTagLong(0);
-			return new NBTTagLong(object);
+		public LongTag serialize(Long object) {
+			if (object == null) return LongTag.valueOf(0);
+			return LongTag.valueOf(object);
 		}
 
 		@Override
-		public Long deserialize(@NotNull NBTTagLong object) {
-			return object.getLong();
+		public Long deserialize(LongTag object) {
+			return object.getAsLong();
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagList", dataType = "com.teamwizardry.wizardry.api.spell.SpellDataTypes$BlockSet")
-	public static class BlockSetType implements Process<NBTTagList, BlockSet> {
-		@NotNull
+	@RegisterDataType(storageType = "net.minecraft.nbt.ListTag", dataType = "com.teamwizardry.wizardry.api.spell.SpellDataTypes$BlockSet")
+	public static class BlockSetType implements Process<ListTag, BlockSet> {
 		@Override
-		public NBTTagList serialize(BlockSet object) {
-			NBTTagList list = new NBTTagList();
+		public ListTag serialize(BlockSet object) {
+			ListTag list = new ListTag();
 
 			if (object == null) return list;
 
 			for (BlockPos pos : object.getBlockSet()) {
-				list.appendTag(new NBTTagLong(pos.toLong()));
+				list.add(LongTag.valueOf(pos.asLong()));
 			}
 
 			return list;
 		}
 
 		@Override
-		public BlockSet deserialize(@NotNull NBTTagList object) {
+		public BlockSet deserialize(ListTag object) {
 			Set<BlockPos> poses = new HashSet<>();
 
-			for (NBTBase base : object) {
-				if (base instanceof NBTTagLong) {
-					poses.add(BlockPos.fromLong(((NBTTagLong) base).getLong()));
+			for (Tag base : object) {
+				if (base instanceof LongTag) {
+					poses.add(BlockPos.of(((LongTag) base).getAsLong()));
 				}
 			}
 
@@ -240,40 +223,37 @@ public class SpellDataTypes {
 		}
 	}
 
-	@RegisterDataType(storageType = "net.minecraft.nbt.NBTTagList", dataType = "com.teamwizardry.wizardry.api.spell.SpellDataTypes$BlockStateCache")
-	public static class BlockStateCacheType implements Process<NBTTagList, BlockStateCache> {
-		@NotNull
+	@RegisterDataType(storageType = "net.minecraft.nbt.ListTag", dataType = "com.teamwizardry.wizardry.api.spell.SpellDataTypes$BlockStateCache")
+	public static class BlockStateCacheType implements Process<ListTag, BlockStateCache> {
 		@Override
-		public NBTTagList serialize(BlockStateCache object) {
-			NBTTagList list = new NBTTagList();
+		public ListTag serialize(BlockStateCache object) {
+			ListTag list = new ListTag();
 
 			if (object == null) return list;
 
-			for (Map.Entry<BlockPos, IBlockState> entry : object.getBlockStateCache().entrySet()) {
-				NBTTagCompound compound = new NBTTagCompound();
-				compound.setLong("pos", entry.getKey().toLong());
+			for (Map.Entry<BlockPos, BlockState> entry : object.getBlockStateCache().entrySet()) {
+				CompoundTag compound = new CompoundTag();
+				compound.putLong("pos", entry.getKey().asLong());
 
-				NBTTagCompound nbtState = new NBTTagCompound();
-				NBTUtil.writeBlockState(nbtState, entry.getValue());
-				compound.setTag("blockstate", nbtState);
+				compound.put("blockstate", NbtUtils.writeBlockState(entry.getValue()));
 
-				list.appendTag(compound);
+				list.add(compound);
 			}
 
 			return list;
 		}
 
 		@Override
-		public BlockStateCache deserialize(@NotNull NBTTagList object) {
-			HashMap<BlockPos, IBlockState> stateCache = new HashMap<>();
+		public BlockStateCache deserialize(ListTag object) {
+			HashMap<BlockPos, BlockState> stateCache = new HashMap<>();
 
-			for (NBTBase base : object) {
-				if (base instanceof NBTTagCompound) {
+			for (Tag base : object) {
+				if (base instanceof CompoundTag) {
 
-					NBTTagCompound compound = (NBTTagCompound) base;
-					if (compound.hasKey("pos") && compound.hasKey("blockstate")) {
-						BlockPos pos = BlockPos.fromLong(compound.getLong("pos"));
-						IBlockState state = NBTUtil.readBlockState(compound.getCompoundTag("blockstate"));
+					CompoundTag compound = (CompoundTag) base;
+					if (compound.contains("pos") && compound.contains("blockstate")) {
+						BlockPos pos = BlockPos.of(compound.getLong("pos"));
+						BlockState state = NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), compound.getCompound("blockstate"));
 
 						stateCache.put(pos, state);
 
@@ -300,13 +280,13 @@ public class SpellDataTypes {
 	}
 
 	public static class BlockStateCache {
-		private final Map<BlockPos, IBlockState> blockStateCache;
+		private final Map<BlockPos, BlockState> blockStateCache;
 
-		public BlockStateCache(Map<BlockPos, IBlockState> blockStateCache) {
+		public BlockStateCache(Map<BlockPos, BlockState> blockStateCache) {
 			this.blockStateCache = blockStateCache;
 		}
 
-		public Map<BlockPos, IBlockState> getBlockStateCache() {
+		public Map<BlockPos, BlockState> getBlockStateCache() {
 			return blockStateCache;
 		}
 	}

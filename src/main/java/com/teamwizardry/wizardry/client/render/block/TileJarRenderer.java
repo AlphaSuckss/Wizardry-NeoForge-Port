@@ -1,49 +1,49 @@
 package com.teamwizardry.wizardry.client.render.block;
 
-import com.teamwizardry.librarianlib.features.animator.Animator;
-import com.teamwizardry.librarianlib.features.animator.Easing;
-import com.teamwizardry.librarianlib.features.animator.animations.BasicAnimation;
-import com.teamwizardry.librarianlib.features.tesr.TileRenderHandler;
+import com.teamwizardry.wizardry.lib.core.client.ClientTickHandler;
+import com.teamwizardry.wizardry.lib.features.animator.Easing;
+import com.teamwizardry.wizardry.lib.features.tesr.TileRenderHandler;
 import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.common.tile.TileJar;
-import net.minecraft.util.math.Vec3d;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
 /**
  * Created by Demoniaque.
  */
-@SideOnly(Side.CLIENT)
+@OnlyIn(Dist.CLIENT)
 public class TileJarRenderer extends TileRenderHandler<TileJar> {
 
-	public Vec3d fairyPos = Vec3d.ZERO;
-	private Animator ANIMATOR = new Animator();
-	private TileJar te;
+	private Vec3 from = Vec3.ZERO;
+	private Vec3 to = Vec3.ZERO;
+	private Easing easing = Easing.linear;
+	private float start;
+	private float duration;
 
 	public TileJarRenderer(TileJar jar) {
 		super(jar);
-		this.te = jar;
-		animCurve();
 	}
 
 	@Override
 	public void render(float partialTicks, int destroyStage, float alpha) {
-		if (te.fairy == null) return;
-		Vec3d pos = new Vec3d(te.getPos()).add(0.5, 0.35, 0.5).add(fairyPos);
-
-		te.fairy.render(tile.getWorld(), pos, pos, partialTicks);
+		if (tile.fairy == null) return;
+		Vec3 pos = Vec3.atLowerCornerOf(tile.getPos()).add(0.5, 0.35, 0.5).add(flutter(ClientTickHandler.getTicks() + partialTicks));
+		tile.fairy.render(tile.getWorld(), pos, pos, Vec3.atLowerCornerOf(tile.getBlockPos()));
 	}
 
-	private void animCurve() {
-		if (te.fairy == null) {
-			new BasicAnimation<>(this, "fairyPos").duration(20).completion(this::animCurve).addTo(ANIMATOR);
-			return;
-		}
-		float excitement = (float) (1f - (tile.fairy.handler.getMana() / tile.fairy.handler.getMaxMana()) * (tile.fairy.isDepressed ? 0 : 1));
-		new BasicAnimation<>(this, "fairyPos").ease(tile.fairy.isDepressed ? Easing.linear : Easing.easeInQuint)
-				.to(new Vec3d(RandUtil.nextDouble(-0.1, 0.1), RandUtil.nextDouble(-0.25, 0.25), RandUtil.nextDouble(-0.1, 0.1)))
-				.duration((RandUtil.nextInt(1, 5) + RandUtil.nextFloat(10, 20) * excitement + (tile.fairy.isDepressed ? RandUtil.nextFloat(100, 150) : 0)))
-				.completion(this::animCurve).addTo(ANIMATOR);
+	/** The fairy goes from one place in the jar to the next. */
+	private Vec3 flutter(float time) {
+		if (time < start + duration && time >= start) return from.lerp(to, easing.invoke((time - start) / duration));
 
+		boolean depressed = tile.fairy.isDepressed;
+		double max = tile.fairy.handler.getMaxMana();
+		float excitement = (float) (1 - (depressed || max <= 0 ? 0 : tile.fairy.handler.getMana() / max));
+		from = to;
+		to = new Vec3(RandUtil.nextDouble(-0.1, 0.1), RandUtil.nextDouble(-0.25, 0.25), RandUtil.nextDouble(-0.1, 0.1));
+		easing = depressed ? Easing.linear : Easing.easeInQuint;
+		start = time;
+		duration = RandUtil.nextInt(1, 5) + RandUtil.nextFloat(10, 20) * excitement + (depressed ? RandUtil.nextFloat(100, 150) : 0);
+		return from;
 	}
 }

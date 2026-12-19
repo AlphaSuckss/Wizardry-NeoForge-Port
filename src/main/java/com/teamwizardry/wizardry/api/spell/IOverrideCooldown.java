@@ -1,13 +1,12 @@
 package com.teamwizardry.wizardry.api.spell;
 
-import net.minecraft.world.World;
+import net.minecraft.world.level.Level;
 
-import javax.annotation.Nonnull;
 
 /**
  * Created by Demoniaque.
  */
 public interface IOverrideCooldown {
 
-	int getNewCooldown(World world, @Nonnull SpellData spell, SpellRing ring);
+	int getNewCooldown(Level world, SpellData spell, SpellRing ring);
 }

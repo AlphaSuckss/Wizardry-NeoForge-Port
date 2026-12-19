@@ -1,17 +1,17 @@
 package com.teamwizardry.wizardry.common.tile;
 
-import com.teamwizardry.librarianlib.features.autoregister.TileRegister;
-import com.teamwizardry.librarianlib.features.saving.Save;
-import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.api.block.TileCachable;
-import net.minecraft.item.ItemStack;
+import com.teamwizardry.wizardry.init.ModTiles;
+import com.teamwizardry.wizardry.lib.features.saving.Save;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 
-/**
- * Created by Demoniaque.
- */
-@TileRegister(Wizardry.MODID + ":mana_magnet")
 public class TileManaMagnet extends TileCachable {
-
 	@Save
-	public ItemStack manaOrb;
+	public ItemStack manaOrb = ItemStack.EMPTY;
+
+	public TileManaMagnet(BlockPos pos, BlockState state) {
+		super(ModTiles.MANA_MAGNET, pos, state);
+	}
 }

@@ -1,0 +1,10 @@
+{
+	"type": "wizardry:underworld",
+	"generator": {
+		"type": "wizardry:underworld",
+		"biome_source": {
+			"type": "minecraft:fixed",
+			"biome": "wizardry:underworld"
+		}
+	}
+}

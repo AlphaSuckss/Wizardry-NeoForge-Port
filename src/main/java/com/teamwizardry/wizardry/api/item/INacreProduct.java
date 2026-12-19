@@ -1,21 +1,21 @@
 package com.teamwizardry.wizardry.api.item;
 
-import com.teamwizardry.librarianlib.features.base.item.IItemColorProvider;
-import com.teamwizardry.librarianlib.features.helpers.NBTHelper;
 import com.teamwizardry.wizardry.api.NBTConstants.NBT;
 import com.teamwizardry.wizardry.common.block.fluid.ModFluids;
-import kotlin.jvm.functions.Function2;
-import net.minecraft.block.state.IBlockState;
+import com.teamwizardry.wizardry.lib.features.base.item.IItemColorProvider;
+import com.teamwizardry.wizardry.lib.features.helpers.NBTHelper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
 import javax.annotation.Nullable;
 import java.awt.*;
+import java.util.function.BiFunction;
 
 /**
  * Implement this to make your item change it's color light nacre products.
@@ -25,10 +25,10 @@ public interface INacreProduct extends IItemColorProvider {
 
 	float curveConst = 0.75F / (1.0F - 1 / (float) Math.E);
 
-	default void colorableOnUpdate(ItemStack stack, World world) {
-		if (!world.isRemote) {
+	default void colorableOnUpdate(ItemStack stack, Level world) {
+		if (!world.isClientSide) {
 			if (!NBTHelper.hasNBTEntry(stack, NBT.RAND))
-				NBTHelper.setFloat(stack, NBT.RAND, (world.getTotalWorldTime() / 140f) % 140f);
+				NBTHelper.setFloat(stack, NBT.RAND, (world.getGameTime() / 140f) % 140f);
 
 			if (!NBTHelper.hasNBTEntry(stack, NBT.PURITY)) {
 				NBTHelper.setInt(stack, NBT.PURITY, NBT.NACRE_PURITY_CONVERSION);
@@ -40,14 +40,14 @@ public interface INacreProduct extends IItemColorProvider {
 		}
 	}
 
-	default void colorableOnEntityItemUpdate(EntityItem entityItem) {
-		if (entityItem.world.isRemote) return;
+	default void colorableOnEntityItemUpdate(ItemEntity entityItem) {
+		if (entityItem.level().isClientSide) return;
 		ItemStack stack = entityItem.getItem();
 
 		if (!NBTHelper.hasNBTEntry(stack, NBT.RAND))
-			NBTHelper.setFloat(stack, NBT.RAND, entityItem.world.rand.nextFloat());
+			NBTHelper.setFloat(stack, NBT.RAND, entityItem.level().random.nextFloat());
 
-		IBlockState state = entityItem.world.getBlockState(entityItem.getPosition());
+		BlockState state = entityItem.level().getBlockState(entityItem.blockPosition());
 
 		if (state.getBlock() == ModFluids.NACRE.getActualBlock() && !NBTHelper.getBoolean(stack, NBT.COMPLETE, false)) {
 			int purity = NBTHelper.getInt(stack, NBT.PURITY, 0);
@@ -58,7 +58,7 @@ public interface INacreProduct extends IItemColorProvider {
 	}
 
 	default float getQuality(ItemStack stack) {
-		if (!stack.hasTagCompound())
+		if (!NBTHelper.hasNBT(stack))
 			return 1f;
 		float override = NBTHelper.getFloat(stack, NBT.PURITY_OVERRIDE, -1f);
 		if (override > 0)
@@ -76,8 +76,8 @@ public interface INacreProduct extends IItemColorProvider {
 
 	@Nullable
 	@Override
-	@SideOnly(Side.CLIENT)
-	default Function2<ItemStack, Integer, Integer> getItemColorFunction() {
+	@OnlyIn(Dist.CLIENT)
+	default BiFunction<ItemStack, Integer, Integer> getItemColorFunction() {
 		return (stack, tintIndex) -> {
 			//float hue = NBTHelper.getFloat(stack, "hue", 0);
 			//float sat = NBTHelper.getFloat(stack, "saturation", 0);
@@ -87,7 +87,7 @@ public interface INacreProduct extends IItemColorProvider {
 
 			if (tintIndex != 0) return 0xFFFFFF;
 			float rand = NBTHelper.getFloat(stack, NBT.RAND, -1);
-			float hue = rand < 0 ? (Minecraft.getMinecraft().world.getTotalWorldTime() / 140f) % 140f : rand;
+			float hue = rand < 0 ? (Minecraft.getInstance().level.getGameTime() / 140f) % 140f : rand;
 			float pow = Math.min(1f, Math.max(0f, getQuality(stack)));
 
 			float saturation = curveConst * (1 - (float) Math.pow(Math.E, -pow));
@@ -101,18 +101,18 @@ public interface INacreProduct extends IItemColorProvider {
 
 		@Nullable
 		@Override
-		@SideOnly(Side.CLIENT)
-		default Function2<ItemStack, Integer, Integer> getItemColorFunction() {
+		@OnlyIn(Dist.CLIENT)
+		default BiFunction<ItemStack, Integer, Integer> getItemColorFunction() {
 			return (stack, tintIndex) -> {
 				if (tintIndex != 0) return 0xFFFFFF;
-				if (!stack.hasTagCompound())
-					return Color.HSBtoRGB(MathHelper.sin(Minecraft.getMinecraft().world.getTotalWorldTime() / 140f), 0.75f, 1f);
+				if (!NBTHelper.hasNBT(stack))
+					return Color.HSBtoRGB(Mth.sin(Minecraft.getInstance().level.getGameTime() / 140f), 0.75f, 1f);
 
 				long lastCast = NBTHelper.getLong(stack, NBT.LAST_CAST, -1);
 				int decayCooldown = NBTHelper.getInt(stack, NBT.LAST_COOLDOWN, -1);
-				long tick = Minecraft.getMinecraft().world.getTotalWorldTime();
+				long tick = Minecraft.getInstance().level.getGameTime();
 				long timeSinceCooldown = tick - lastCast;
-				float decayStage = (decayCooldown > 0) ? ((float) timeSinceCooldown) / decayCooldown : 1f;
+				float decayStage = decayCooldown > 0 && timeSinceCooldown >= 0 ? ((float) timeSinceCooldown) / decayCooldown : 1f;
 
 
 				float rand = NBTHelper.getFloat(stack, NBT.RAND, -1);

@@ -1,0 +1,11 @@
+{
+	"duration": 0,
+	"harp": false,
+	"input": {
+		"tag": "minecraft:logs"
+	},
+	"output": {
+		"id": "wizardry:wisdom_wood_log",
+		"count": 1
+	}
+}

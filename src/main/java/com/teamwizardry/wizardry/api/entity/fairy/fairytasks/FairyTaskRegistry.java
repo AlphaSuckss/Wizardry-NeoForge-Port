@@ -2,10 +2,9 @@ package com.teamwizardry.wizardry.api.entity.fairy.fairytasks;
 
 import com.teamwizardry.wizardry.Wizardry;
 import com.teamwizardry.wizardry.common.entity.EntityFairy;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.ResourceLocation;
 
-import javax.annotation.Nonnull;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiPredicate;
@@ -13,7 +12,7 @@ import java.util.function.Supplier;
 
 public final class FairyTaskRegistry {
 
-	public static final ResourceLocation IDLE_TASK = new ResourceLocation(Wizardry.MODID, "idle");
+	public static final ResourceLocation IDLE_TASK = Wizardry.location("idle");
 
 	private static final HashMap<ResourceLocation, Entry<FairyTask>> factories = new HashMap<>();
 
@@ -24,19 +23,17 @@ public final class FairyTaskRegistry {
 	private FairyTaskRegistry() {
 	}
 
-	public static void addTask(ResourceLocation resourceLocation, BiPredicate<ItemStack, EntityFairy> acceptTask, Supplier<FairyTask> factory) {
+	public static void addGoal(ResourceLocation resourceLocation, BiPredicate<ItemStack, EntityFairy> acceptTask, Supplier<FairyTask> factory) {
 		factories.put(resourceLocation, new Entry<>(acceptTask, factory));
 	}
 
-	@Nonnull
-	public static FairyTask createTaskFromResource(@Nonnull ResourceLocation resourceLocation) {
+	public static FairyTask createTaskFromResource(ResourceLocation resourceLocation) {
 		Entry<FairyTask> entry = factories.get(resourceLocation);
 		if (entry == null) return factories.get(IDLE_TASK).factory.get();
 
 		return entry.factory.get();
 	}
 
-	@Nonnull
 	public static ResourceLocation getAcceptableTask(ItemStack stack, EntityFairy fairy) {
 		for (Map.Entry<ResourceLocation, Entry<FairyTask>> entry : factories.entrySet()) {
 			if (entry.getValue().acceptTask.test(stack, fairy)) {

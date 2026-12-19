@@ -1,10 +1,10 @@
 package com.teamwizardry.wizardry.common.module.shapes;
 
-import com.teamwizardry.librarianlib.features.math.interpolate.numeric.InterpFloatInOut;
-import com.teamwizardry.librarianlib.features.math.interpolate.position.InterpCircle;
-import com.teamwizardry.librarianlib.features.particle.ParticleBuilder;
-import com.teamwizardry.librarianlib.features.particle.ParticleSpawner;
 import com.teamwizardry.wizardry.Wizardry;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.numeric.InterpFloatInOut;
+import com.teamwizardry.wizardry.lib.features.math.interpolate.position.InterpCircle;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleBuilder;
+import com.teamwizardry.wizardry.lib.features.particle.ParticleSpawner;
 import com.teamwizardry.wizardry.api.NBTConstants;
 import com.teamwizardry.wizardry.api.spell.SpellData;
 import com.teamwizardry.wizardry.api.spell.SpellRing;
@@ -16,20 +16,18 @@ import com.teamwizardry.wizardry.api.util.RandUtil;
 import com.teamwizardry.wizardry.api.util.RayTrace;
 import com.teamwizardry.wizardry.api.util.RenderUtils;
 import com.teamwizardry.wizardry.api.util.interp.InterpScale;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.Level;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
-import javax.annotation.Nonnull;
 
 import static com.teamwizardry.wizardry.api.spell.SpellData.DefaultKeys.LOOK;
 
@@ -40,13 +38,11 @@ import static com.teamwizardry.wizardry.api.spell.SpellData.DefaultKeys.LOOK;
 public class ModuleShapeTouch implements IModuleShape {
 
 	@Override
-	public boolean run(@NotNull World world, ModuleInstanceShape instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
-		Wizardry.LOGGER.warn("TOUCH: " + world.isRemote);
-
-		Vec3d look = spell.getData(LOOK);
+	public boolean run(Level world, ModuleInstanceShape instance, SpellData spell, SpellRing spellRing) {
+		Vec3 look = spell.getData(LOOK);
 
 		Entity caster = spell.getCaster(world);
-		Vec3d origin = spell.getOrigin(world);
+		Vec3 origin = spell.getOrigin(world);
 
 		if (look == null) return false;
 		if (caster == null) return false;
@@ -56,9 +52,9 @@ public class ModuleShapeTouch implements IModuleShape {
 		IShapeOverrides overrides = spellRing.getOverrideHandler().getConsumerInterface(IShapeOverrides.class);
 		overrides.onRunTouch(world, spell, spellRing);
 
-		RayTraceResult result = new RayTrace(
+		HitResult result = new RayTrace(
 				world, look, origin,
-				caster instanceof EntityLivingBase && ((EntityLivingBase) caster).getAttributeMap().getAllAttributes().contains(EntityPlayer.REACH_DISTANCE) ? ((EntityLivingBase) caster).getEntityAttribute(EntityPlayer.REACH_DISTANCE).getAttributeValue() : 5)
+				RayTrace.reach(caster))
 				.setEntityFilter(input -> input != caster)
 				.setReturnLastUncollidableBlock(true)
 				.setIgnoreBlocksWithoutBoundingBoxes(false)
@@ -68,24 +64,23 @@ public class ModuleShapeTouch implements IModuleShape {
 		return true;
 	}
 
-	@NotNull
 	@Override
-	public SpellData renderVisualization(@Nonnull World world, ModuleInstanceShape instance, @Nonnull SpellData data, @Nonnull SpellRing ring, float partialTicks) {
-		Vec3d look = data.getData(LOOK);
+	public SpellData renderVisualization(Level world, ModuleInstanceShape instance, SpellData data, SpellRing ring, float partialTicks) {
+		Vec3 look = data.getData(LOOK);
 
 		Entity caster = data.getCaster(world);
-		Vec3d origin = data.getOrigin(world);
+		Vec3 origin = data.getOrigin(world);
 
 		if (look == null) return data;
 		if (caster == null) return data;
 		if (origin == null) return data;
 
-		double interpPosX = caster.lastTickPosX + (caster.posX - caster.lastTickPosX) * partialTicks;
-		double interpPosY = caster.lastTickPosY + (caster.posY - caster.lastTickPosY) * partialTicks;
-		double interpPosZ = caster.lastTickPosZ + (caster.posZ - caster.lastTickPosZ) * partialTicks;
+		double interpPosX = caster.xOld + (caster.getX() - caster.xOld) * partialTicks;
+		double interpPosY = caster.yOld + (caster.getY() - caster.yOld) * partialTicks;
+		double interpPosZ = caster.zOld + (caster.getZ() - caster.zOld) * partialTicks;
 
-		RayTraceResult result = new RayTrace(world, look, new Vec3d(interpPosX, interpPosY + caster.getEyeHeight(), interpPosZ),
-				caster instanceof EntityLivingBase ? ((EntityLivingBase) caster).getEntityAttribute(EntityPlayer.REACH_DISTANCE).getAttributeValue() : 5)
+		HitResult result = new RayTrace(world, look, new Vec3(interpPosX, interpPosY + caster.getEyeHeight(), interpPosZ),
+				RayTrace.reach(caster))
 				.setEntityFilter(input -> input != caster)
 				.setReturnLastUncollidableBlock(true)
 				.setIgnoreBlocksWithoutBoundingBoxes(false)
@@ -94,14 +89,14 @@ public class ModuleShapeTouch implements IModuleShape {
 		data.processTrace(result);
 
 		BlockPos pos = data.getTargetPos();
-		EnumFacing facing = data.getFaceHit();
-		Vec3d target = data.getTarget(world);
+		Direction facing = data.getFaceHit();
+		Vec3 target = data.getTarget(world);
 		if (pos == null) return data;
 
-//		EnumFacing facing = result.sideHit;
-//		IBlockState state = getCachableBlockstate(world, result.getBlockPos(), data);
+//		Direction facing = result.sideHit;
+//		BlockState state = getCachableBlockstate(world, result.getBlockPos(), data);
 
-		if (facing != null && !world.isAirBlock(pos))
+		if (facing != null && !world.isEmptyBlock(pos))
 			RenderUtils.drawFaceOutline(pos, facing);
 		else if (target != null) {
 			RenderUtils.drawCircle(target, 0.3, true, false);
@@ -113,8 +108,8 @@ public class ModuleShapeTouch implements IModuleShape {
 	}
 
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void renderSpell(World world, ModuleInstanceShape instance, @Nonnull SpellData spell, @Nonnull SpellRing spellRing) {
+	@OnlyIn(Dist.CLIENT)
+	public void renderSpell(Level world, ModuleInstanceShape instance, SpellData spell, SpellRing spellRing) {
 		IShapeOverrides overrides = spellRing.getOverrideHandler().getConsumerInterface(IShapeOverrides.class);
 		if (overrides.onRenderTouch(world, spell, spellRing)) return;
 
@@ -123,14 +118,14 @@ public class ModuleShapeTouch implements IModuleShape {
 		if (targetEntity == null) return;
 
 		ParticleBuilder glitter = new ParticleBuilder(1);
-		glitter.setRender(new ResourceLocation(Wizardry.MODID, NBTConstants.MISC.SPARKLE_BLURRED));
-		ParticleSpawner.spawn(glitter, world, new InterpCircle(targetEntity.getPositionVector().add(0, targetEntity.height / 2.0, 0), new Vec3d(0, 1, 0), 1, 10), 50, RandUtil.nextInt(10, 15), (aFloat, particleBuilder) -> {
+		glitter.setRender(Wizardry.location(NBTConstants.MISC.SPARKLE_BLURRED));
+		ParticleSpawner.spawn(glitter, world, new InterpCircle(targetEntity.position().add(0, targetEntity.getBbHeight() / 2.0, 0), new Vec3(0, 1, 0), 1, 10), 50, RandUtil.nextInt(10, 15), (aFloat, particleBuilder) -> {
 			if (RandUtil.nextBoolean()) {
 				glitter.setColor(spellRing.getPrimaryColor());
-				glitter.setMotion(new Vec3d(0, RandUtil.nextDouble(0.01, 0.1), 0));
+				glitter.setMotion(new Vec3(0, RandUtil.nextDouble(0.01, 0.1), 0));
 			} else {
 				glitter.setColor(spellRing.getSecondaryColor());
-				glitter.setMotion(new Vec3d(0, RandUtil.nextDouble(-0.1, -0.01), 0));
+				glitter.setMotion(new Vec3(0, RandUtil.nextDouble(-0.1, -0.01), 0));
 			}
 			glitter.setLifetime(RandUtil.nextInt(20, 30));
 			glitter.setScale((float) RandUtil.nextDouble(0.3, 1));
@@ -143,12 +138,12 @@ public class ModuleShapeTouch implements IModuleShape {
 	//////////////////
 
 	@ModuleOverride("shape_touch_run")
-	public void onRunTouch(World world, SpellData data, SpellRing shape) {
+	public void onRunTouch(Level world, SpellData data, SpellRing shape) {
 		// Default implementation
 	}
 
 	@ModuleOverride("shape_touch_render")
-	public boolean onRenderTouch(World world, SpellData data, SpellRing shape) {
+	public boolean onRenderTouch(Level world, SpellData data, SpellRing shape) {
 		// Default implementation
 		return false;
 	}

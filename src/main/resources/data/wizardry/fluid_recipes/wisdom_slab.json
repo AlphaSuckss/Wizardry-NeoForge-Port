@@ -1,0 +1,11 @@
+{
+	"duration": 0,
+	"harp": false,
+	"input": {
+		"tag": "minecraft:wooden_slabs"
+	},
+	"output": {
+		"id": "wizardry:wisdom_wood_slab",
+		"count": 1
+	}
+}

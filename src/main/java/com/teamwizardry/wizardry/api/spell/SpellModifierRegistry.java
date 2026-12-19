@@ -1,9 +1,10 @@
 package com.teamwizardry.wizardry.api.spell;
 
+import com.teamwizardry.wizardry.api.item.BaublesSupport;
 import com.teamwizardry.wizardry.api.spell.attribute.AttributeModifier;
 import com.teamwizardry.wizardry.api.spell.attribute.ModifierPredicate;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.*;
 
@@ -12,18 +13,18 @@ public class SpellModifierRegistry
 	private static WeakHashMap<UUID, HashMap<ResourceLocation, ModifierPredicate>> entityModifiers = new WeakHashMap<>();
 
 	public static boolean addModifier(Entity entity, ResourceLocation loc, ModifierPredicate predicate) {
-		HashMap<ResourceLocation, ModifierPredicate> predicates = entityModifiers.get(entity.getUniqueID());
+		HashMap<ResourceLocation, ModifierPredicate> predicates = entityModifiers.get(entity.getUUID());
 		if (predicates == null) predicates = new HashMap<>();
 		
 		predicates.put(loc, predicate);
-		entityModifiers.put(entity.getUniqueID(), predicates);
+		entityModifiers.put(entity.getUUID(), predicates);
 		
 		return false;
 	}
 	
 	public static boolean removeModifier(Entity entity, ResourceLocation loc)
 	{
-		HashMap<ResourceLocation, ModifierPredicate> predicates = entityModifiers.get(entity.getUniqueID());
+		HashMap<ResourceLocation, ModifierPredicate> predicates = entityModifiers.get(entity.getUUID());
 		if (predicates == null) return false;
 		return predicates.remove(loc) != null;
 	}
@@ -31,7 +32,8 @@ public class SpellModifierRegistry
 	public static List<AttributeModifier> compileModifiers(Entity entity, SpellRing spell, SpellData data)
 	{
 		List<AttributeModifier> modifiers = new LinkedList<>();
-		HashMap<ResourceLocation, ModifierPredicate> predicates = entityModifiers.get(entity.getUniqueID());
+		BaublesSupport.addModifiers(entity, modifiers);
+		HashMap<ResourceLocation, ModifierPredicate> predicates = entityModifiers.get(entity.getUUID());
 		if (predicates == null)
 			return modifiers;
 

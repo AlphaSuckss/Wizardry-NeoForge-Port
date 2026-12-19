@@ -1,11 +1,10 @@
 package com.teamwizardry.wizardry.common.network;
 
-import com.teamwizardry.librarianlib.features.network.PacketBase;
-import com.teamwizardry.librarianlib.features.saving.Save;
+import com.teamwizardry.wizardry.lib.features.network.PacketBase;
+import com.teamwizardry.wizardry.lib.features.saving.Save;
 import com.teamwizardry.wizardry.client.core.CooldownHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+import com.teamwizardry.wizardry.lib.features.network.MessageContext;
 
-import javax.annotation.Nonnull;
 
 public class PacketSyncCooldown extends PacketBase {
 
@@ -23,7 +22,7 @@ public class PacketSyncCooldown extends PacketBase {
 	}
 
 	@Override
-	public void handle(@Nonnull MessageContext ctx) {
+	public void handle(MessageContext ctx) {
 		CooldownHandler.setResetMain(resetMain);
 		CooldownHandler.setResetOff(resetOff);
 	}
