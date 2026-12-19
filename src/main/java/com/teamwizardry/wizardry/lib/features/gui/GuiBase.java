@@ -82,27 +82,32 @@ public abstract class GuiBase extends Screen {
 		}
 	}
 
+	/** Drawing gets whole pixels, so clicks need them too: otherwise a plain click looks like a small drag. */
+	private static Vec2d wholePixel(double mouseX, double mouseY) {
+		return new Vec2d(Math.floor(mouseX), Math.floor(mouseY));
+	}
+
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
-		fullscreenComponents.guiEventHandler.mouseDown(new Vec2d(mouseX, mouseY), EnumMouseButton.getFromCode(button));
+		fullscreenComponents.guiEventHandler.mouseDown(wholePixel(mouseX, mouseY), EnumMouseButton.getFromCode(button));
 		return true;
 	}
 
 	@Override
 	public boolean mouseReleased(double mouseX, double mouseY, int button) {
-		fullscreenComponents.guiEventHandler.mouseUp(new Vec2d(mouseX, mouseY), EnumMouseButton.getFromCode(button));
+		fullscreenComponents.guiEventHandler.mouseUp(wholePixel(mouseX, mouseY), EnumMouseButton.getFromCode(button));
 		return true;
 	}
 
 	@Override
 	public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-		fullscreenComponents.guiEventHandler.mouseDrag(new Vec2d(mouseX, mouseY), EnumMouseButton.getFromCode(button));
+		fullscreenComponents.guiEventHandler.mouseDrag(wholePixel(mouseX, mouseY), EnumMouseButton.getFromCode(button));
 		return true;
 	}
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-		if (scrollY != 0) fullscreenComponents.guiEventHandler.mouseWheel(new Vec2d(mouseX, mouseY), scrollY > 0 ? GuiComponentEvents.MouseWheelDirection.UP : GuiComponentEvents.MouseWheelDirection.DOWN);
+		if (scrollY != 0) fullscreenComponents.guiEventHandler.mouseWheel(wholePixel(mouseX, mouseY), scrollY > 0 ? GuiComponentEvents.MouseWheelDirection.UP : GuiComponentEvents.MouseWheelDirection.DOWN);
 		return true;
 	}
 
